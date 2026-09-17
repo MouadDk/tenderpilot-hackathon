@@ -1,0 +1,12 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "checkJs": true,
+    "strict": true,
+    "allowJs": true,
+    "noEmit": true
+  },
+  "exclude": ["node_modules", "dist", "coverage", "tmp"]
+}

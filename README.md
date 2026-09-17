@@ -73,6 +73,8 @@ docs/
 
 The repository currently contains the project definition and implementation plan. Start with the detailed guide in [`docs/GETTING_STARTED.md`](docs/GETTING_STARTED.md).
 
+Use [`docs/GIT_WORKFLOW.md`](docs/GIT_WORKFLOW.md) for professional branches, commit prefixes, issue references, pull requests, and release tags.
+
 Prerequisites:
 
 - Git
@@ -143,7 +145,8 @@ The hackathon dataset and cahier des charges are intentionally excluded from Git
 
 - [x] Challenge and dataset analysed
 - [x] Product scope and architecture documented
-- [ ] Monorepo scaffold
+- [x] JavaScript workspace and shared Zod contracts
+- [ ] Application monorepo scaffold
 - [ ] PDF extraction and OCR pipeline
 - [ ] Structured requirements and page citations
 - [ ] Eligibility engine and go/no-go explanation

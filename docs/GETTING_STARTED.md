@@ -4,6 +4,8 @@ This guide turns the challenge into an implementation sequence. Keep each milest
 
 ## 1. Establish the contracts first
 
+**Status: complete.** The JavaScript workspace and shared Zod contracts are implemented in `packages/contracts`, with JSDoc types and validation tests.
+
 Create a JavaScript workspace and define shared Zod schemas before writing prompts. Use ES modules and JSDoc where editor assistance improves clarity. Recommended entities:
 
 - `CompanyProfile`, `CompanyDocument`, `ReferenceProject`, and `TeamMember`
@@ -165,7 +167,7 @@ Add health checks and wait for dependencies rather than relying on startup timin
 
 ## First tasks to implement
 
-1. Create the pnpm workspace and shared JavaScript, ESLint, and Prettier configuration.
+1. [x] Create the pnpm workspace and shared JavaScript and Zod contracts.
 2. Add Docker Compose with healthy PostgreSQL and Redis services.
 3. Create the Fastify API with `GET /health` and `POST /tenders`.
 4. Create the React upload screen and processing-status view.
