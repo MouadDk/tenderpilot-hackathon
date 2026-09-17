@@ -43,8 +43,8 @@ The application must use separate agent responsibilities. A single prompt that g
 
 ## Proposed architecture
 
-- **Web:** React 18, TypeScript, and Vite
-- **API:** Node.js 20, TypeScript, and Fastify
+- **Web:** React 18, JavaScript, and Vite
+- **API:** Node.js 20, JavaScript, and Fastify
 - **Agent orchestration:** LangGraph
 - **Database:** PostgreSQL 16 with pgvector
 - **Queue and cache:** Redis 7 and BullMQ
@@ -61,7 +61,7 @@ apps/
   api/                 Fastify API and LangGraph workflows
   worker/              OCR and background jobs
 packages/
-  contracts/           Shared TypeScript schemas and API types
+  contracts/           Shared Zod schemas and JavaScript contracts
   agents/              Agent nodes, prompts, tools, and graph state
   document-processing/ PDF extraction, OCR, chunking, and page coordinates
   database/            Schema, migrations, repositories, and seed scripts
@@ -150,4 +150,3 @@ The hackathon dataset and cahier des charges are intentionally excluded from Git
 - [ ] Proposal generation and human review
 - [ ] Compliance loop and export
 - [ ] Docker-based end-to-end demo
-

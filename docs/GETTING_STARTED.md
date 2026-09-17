@@ -4,7 +4,7 @@ This guide turns the challenge into an implementation sequence. Keep each milest
 
 ## 1. Establish the contracts first
 
-Create a TypeScript workspace and define shared schemas before writing prompts. Recommended entities:
+Create a JavaScript workspace and define shared Zod schemas before writing prompts. Use ES modules and JSDoc where editor assistance improves clarity. Recommended entities:
 
 - `CompanyProfile`, `CompanyDocument`, `ReferenceProject`, and `TeamMember`
 - `Tender`, `TenderPage`, and `ExtractionRun`
@@ -22,7 +22,7 @@ Use `pnpm` workspaces. A useful initial sequence is:
 ```bash
 corepack enable
 pnpm init
-pnpm create vite apps/web --template react-ts
+pnpm create vite apps/web --template react
 mkdir -p apps/api apps/worker packages/contracts packages/agents packages/document-processing packages/database
 ```
 
@@ -32,7 +32,7 @@ On PowerShell, create the directories with:
 New-Item -ItemType Directory -Force apps/api, apps/worker, packages/contracts, packages/agents, packages/document-processing, packages/database
 ```
 
-Add strict TypeScript configuration, ESLint, and Prettier once at the workspace root. Share schemas between the API, worker, and web app so that agent outputs have one typed contract.
+Add ESLint and Prettier once at the workspace root. Share Zod schemas between the API, worker, and web app so agent outputs are validated against one runtime contract. Prefer JavaScript modules with `type: "module"` and use JSDoc for important domain objects.
 
 ## 3. Make one vertical slice work
 
@@ -165,7 +165,7 @@ Add health checks and wait for dependencies rather than relying on startup timin
 
 ## First tasks to implement
 
-1. Create the pnpm workspace and shared TypeScript configuration.
+1. Create the pnpm workspace and shared JavaScript, ESLint, and Prettier configuration.
 2. Add Docker Compose with healthy PostgreSQL and Redis services.
 3. Create the Fastify API with `GET /health` and `POST /tenders`.
 4. Create the React upload screen and processing-status view.
@@ -175,4 +175,3 @@ Add health checks and wait for dependencies rather than relying on startup timin
 8. Render the original PDF beside extracted requirements.
 
 Once these tasks work, the project has a stable foundation for the agent graph.
-
