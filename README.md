@@ -67,6 +67,7 @@ packages/
   database/            Schema, migrations, repositories, and seed scripts
 docs/
   GETTING_STARTED.md    Implementation plan and working conventions
+  WORKFLOW_DIAGRAMS.md  Process and agent workflow diagrams
   GIT_WORKFLOW.md       Branch, commit, and release conventions
 ```
 
@@ -75,6 +76,8 @@ docs/
 The repository contains the project definition, shared contracts, local infrastructure, and the initial API, web, worker, database, document-processing, and agents package scaffolds. Continue with the detailed guide in [`docs/GETTING_STARTED.md`](docs/GETTING_STARTED.md).
 
 Use [`docs/GIT_WORKFLOW.md`](docs/GIT_WORKFLOW.md) for professional branches, commit prefixes, issue references, pull requests, and release tags.
+
+Use [`docs/WORKFLOW_DIAGRAMS.md`](docs/WORKFLOW_DIAGRAMS.md) to understand each processing stage and the complete agent workflow.
 
 Prerequisites:
 
