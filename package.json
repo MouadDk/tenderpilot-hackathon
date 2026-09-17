@@ -6,7 +6,11 @@
   "packageManager": "pnpm@11.19.0",
   "scripts": {
     "check": "pnpm --recursive run check",
-    "test": "pnpm --recursive run test"
+    "test": "pnpm --recursive run test",
+    "infra:up": "docker compose up -d --wait",
+    "infra:down": "docker compose down",
+    "infra:logs": "docker compose logs -f postgres redis",
+    "infra:status": "docker compose ps"
   },
   "engines": {
     "node": ">=20"

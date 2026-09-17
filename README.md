@@ -96,6 +96,15 @@ Copy-Item .env.example .env
 
 Never commit `.env` or place an API key directly in source code. An exposed API key is an eliminatory condition in the challenge.
 
+Start the available PostgreSQL and Redis infrastructure:
+
+```bash
+pnpm infra:up
+pnpm infra:status
+```
+
+Use `pnpm infra:down` when you want to stop the services. PostgreSQL and Redis data persist in Docker volumes.
+
 Once the application scaffold is implemented, the required startup command will be:
 
 ```bash

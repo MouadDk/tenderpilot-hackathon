@@ -125,6 +125,16 @@ Create the five services expected by the brief:
 - `postgres`
 - `redis`
 
+Start the local infrastructure from the repository root:
+
+```powershell
+Copy-Item .env.example .env
+pnpm infra:up
+pnpm infra:status
+```
+
+PostgreSQL includes the `pgvector` extension used for semantic search. Redis stores short-lived queues and job state for background work such as OCR and proposal generation. Their data remains in Docker volumes when the containers stop. Run `pnpm infra:down` to stop them.
+
 Add health checks and wait for dependencies rather than relying on startup timing. Test from a clean clone before the demo.
 
 ## 10. Suggested milestone plan
