@@ -1,0 +1,153 @@
+# TenderPilot
+
+TenderPilot is an agentic SaaS assistant for Moroccan SMEs responding to public tenders. It turns a tender PDF into a traceable compliance review, an evidence-based go/no-go recommendation, and an editable technical proposal draft.
+
+The project is being built for the Numeos Technology x ESISA Hackathon 2026. The goal is to reduce three to five days of manual tender analysis to a reviewable first draft produced in minutes.
+
+## What the product must do
+
+1. Accept a real tender PDF from the web interface.
+2. Extract every requirement and classify it as mandatory, optional, or disqualifying.
+3. Preserve the source page for every extracted requirement and open it in one click.
+4. Compare the tender with the company profile, documents, references, and team.
+5. Produce an explained go/no-go recommendation with blockers shown first.
+6. Generate a structured technical proposal using only supported company evidence.
+7. Let a human approve or edit each section and preserve those corrections.
+8. Export the reviewed proposal to DOCX or PDF.
+9. Report unreadable or missing pages clearly instead of inventing content.
+
+## Core workflow
+
+```mermaid
+flowchart LR
+    A[Upload tender PDF] --> B[Extract text and OCR]
+    B --> C[Extractor agent]
+    C --> D[Qualifier agent]
+    D -->|No-go| E[Blockers and evidence]
+    D -->|Go or review| F[Writer agent]
+    F --> G[Compliance agent]
+    G -->|Revision needed| F
+    G --> H[Human section review]
+    H --> I[DOCX or PDF export]
+```
+
+The application must use separate agent responsibilities. A single prompt that generates the whole result does not meet the challenge requirements.
+
+| Component | Responsibility |
+| --- | --- |
+| Extractor | Parse text and OCR output into structured, page-linked requirements. |
+| Qualifier | Match requirements to company evidence and calculate the go/no-go decision. |
+| Writer | Draft each proposal section using verified references and past material. |
+| Compliance | Check completeness, citations, contradictions, and unsupported claims. |
+| Orchestrator | Manage state, retries, checkpoints, revision loops, and human escalation. |
+
+## Proposed architecture
+
+- **Web:** React 18, TypeScript, and Vite
+- **API:** Node.js 20, TypeScript, and Fastify
+- **Agent orchestration:** LangGraph
+- **Database:** PostgreSQL 16 with pgvector
+- **Queue and cache:** Redis 7 and BullMQ
+- **Document processing:** PDF text extraction plus OCR for scanned pages
+- **LLM:** OpenAI-compatible Numeos endpoint, configured through environment variables
+- **Export:** DOCX first, with optional PDF generation
+- **Runtime:** Docker Compose with `web`, `api`, `worker`, `postgres`, and `redis`
+
+The suggested monorepo layout is:
+
+```text
+apps/
+  web/                 React interface
+  api/                 Fastify API and LangGraph workflows
+  worker/              OCR and background jobs
+packages/
+  contracts/           Shared TypeScript schemas and API types
+  agents/              Agent nodes, prompts, tools, and graph state
+  document-processing/ PDF extraction, OCR, chunking, and page coordinates
+  database/            Schema, migrations, repositories, and seed scripts
+docs/
+  GETTING_STARTED.md    Implementation plan and working conventions
+```
+
+## Getting started
+
+The repository currently contains the project definition and implementation plan. Start with the detailed guide in [`docs/GETTING_STARTED.md`](docs/GETTING_STARTED.md).
+
+Prerequisites:
+
+- Git
+- Docker Desktop with Docker Compose
+- Node.js 20+ and Corepack
+- A Numeos API base URL and API key
+
+Create your local environment file:
+
+```bash
+cp .env.example .env
+```
+
+On PowerShell:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Never commit `.env` or place an API key directly in source code. An exposed API key is an eliminatory condition in the challenge.
+
+Once the application scaffold is implemented, the required startup command will be:
+
+```bash
+docker compose up --build
+```
+
+## Definition of done for the MVP
+
+A build is demo-ready when a jury member can clone the repository, copy `.env.example` to `.env`, add the provided LLM credentials, run `docker compose up`, and complete this flow:
+
+- upload an unseen text-based or scanned tender;
+- inspect extracted requirements with clickable page citations;
+- see an explained eligibility result and blockers;
+- generate a proposal grounded in real company references;
+- edit and approve individual sections;
+- run the compliance review;
+- export the approved draft;
+- see a clear warning for unreadable or incomplete input.
+
+## Reliability rules
+
+- Every tender requirement must retain `documentId`, `pageNumber`, and the supporting excerpt.
+- Every company claim must point to a profile field, document, reference ID, or CV ID.
+- Missing evidence must produce `unknown` or `needs_review`, never an invented match.
+- Deterministic checks such as dates, counts, amounts, certifications, and team size belong in code.
+- LLM output must be schema-validated before it is persisted or shown.
+- OCR and LLM results should be cached by document hash.
+- Human edits are authoritative and must survive later agent runs.
+
+## Evaluation priorities
+
+| Criterion | Weight |
+| --- | ---: |
+| Agent depth and revision loop | 30% |
+| Working product on unseen cases | 25% |
+| Reliability, traceability, and human review | 20% |
+| Technical quality and reproducibility | 15% |
+| Pitch and two-minute video | 10% |
+
+Build traceability first. A simple interface with trustworthy evidence is more valuable than a polished interface with unverifiable answers.
+
+## Data
+
+The hackathon dataset and cahier des charges are intentionally excluded from Git because redistribution rights are not stated. Place your local copy under `sujet-01-tenderpilot/`; the application should import it through a seed command or through the UI. Do not hard-code the expected decisions for the ten sample tenders—the jury will test unseen documents.
+
+## Current status
+
+- [x] Challenge and dataset analysed
+- [x] Product scope and architecture documented
+- [ ] Monorepo scaffold
+- [ ] PDF extraction and OCR pipeline
+- [ ] Structured requirements and page citations
+- [ ] Eligibility engine and go/no-go explanation
+- [ ] Proposal generation and human review
+- [ ] Compliance loop and export
+- [ ] Docker-based end-to-end demo
+

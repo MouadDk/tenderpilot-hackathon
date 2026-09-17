@@ -1,0 +1,178 @@
+# Getting started with TenderPilot
+
+This guide turns the challenge into an implementation sequence. Keep each milestone demonstrable and commit after every working vertical slice.
+
+## 1. Establish the contracts first
+
+Create a TypeScript workspace and define shared schemas before writing prompts. Recommended entities:
+
+- `CompanyProfile`, `CompanyDocument`, `ReferenceProject`, and `TeamMember`
+- `Tender`, `TenderPage`, and `ExtractionRun`
+- `Requirement` with category, severity, source page, source excerpt, and confidence
+- `EvidenceMatch` with status, internal source, reason, and confidence
+- `Qualification` with decision, score, blockers, warnings, and assumptions
+- `Proposal`, `ProposalSection`, `HumanRevision`, and `ComplianceFinding`
+
+Use explicit states such as `satisfied`, `not_satisfied`, `unknown`, and `needs_review`. Do not collapse missing evidence into a pass or failure.
+
+## 2. Scaffold the monorepo
+
+Use `pnpm` workspaces. A useful initial sequence is:
+
+```bash
+corepack enable
+pnpm init
+pnpm create vite apps/web --template react-ts
+mkdir -p apps/api apps/worker packages/contracts packages/agents packages/document-processing packages/database
+```
+
+On PowerShell, create the directories with:
+
+```powershell
+New-Item -ItemType Directory -Force apps/api, apps/worker, packages/contracts, packages/agents, packages/document-processing, packages/database
+```
+
+Add strict TypeScript configuration, ESLint, and Prettier once at the workspace root. Share schemas between the API, worker, and web app so that agent outputs have one typed contract.
+
+## 3. Make one vertical slice work
+
+Before adding every agent, implement one complete path:
+
+1. Upload a PDF.
+2. Store the original file and its hash.
+3. Extract text page by page.
+4. Show pages and extracted text in the interface.
+5. Save the result in PostgreSQL.
+
+Preserve the page boundary at extraction time. It is difficult to reconstruct reliable citations later.
+
+## 4. Add OCR with honest failure handling
+
+Detect pages with no text or implausibly little text and enqueue OCR work. Store, per page:
+
+- extraction method (`text` or `ocr`);
+- status and error message;
+- extracted text;
+- confidence when available;
+- page image reference;
+- checksum and processing version.
+
+If a page cannot be read, continue processing other pages and show the unread page prominently. Never silently omit it.
+
+## 5. Build the Extractor agent
+
+Give the Extractor page-bounded text and require schema-validated output. Each requirement needs:
+
+- a concise statement;
+- `mandatory`, `optional`, or `eliminatory` classification;
+- domain such as administrative, financial, reference, team, schedule, or technical;
+- page number and exact supporting excerpt;
+- confidence and an optional review note.
+
+Run deterministic post-checks: valid page number, non-empty excerpt, and excerpt presence in extracted page text. Reject or flag citations that fail validation.
+
+## 6. Implement qualification as evidence matching
+
+Match structured requirements against structured company data. Use ordinary code for numeric and date checks; use retrieval and the LLM for semantic similarity.
+
+Examples:
+
+- average revenue greater than a threshold: deterministic calculation;
+- certificate present and valid on the submission date: deterministic date check;
+- number of relevant references with completion attestations: filtered count plus semantic similarity;
+- minimum team composition and experience: deterministic assignment or constraint check;
+- similarity of past project scope: retrieval-assisted judgement with visible evidence.
+
+An unmet eliminatory requirement must force `no_go`. Uncertain evidence should force `needs_review`, with the missing information named.
+
+## 7. Add proposal drafting and review
+
+Generate one section at a time. Feed the Writer only relevant tender requirements, approved internal evidence, past proposal fragments, and existing human corrections.
+
+Each generated claim should carry internal provenance even if the exported prose hides technical IDs. The review interface should support:
+
+- accept;
+- edit and save;
+- regenerate with feedback;
+- mark as requiring human content;
+- view supporting company and tender sources.
+
+Never overwrite a human-edited section automatically.
+
+## 8. Close the loop with Compliance
+
+The Compliance agent should check:
+
+- all mandatory requirements are addressed;
+- every factual claim has company evidence;
+- no disqualifying blocker is hidden;
+- required administrative documents are present and valid;
+- staffing and reference counts are accurate;
+- unreadable pages and assumptions are disclosed;
+- the proposal follows the tender structure and evaluation criteria.
+
+Return structured findings with severity and target section. The orchestrator may return repairable findings to the Writer. Unsupported claims and missing evidence should require human review.
+
+## 9. Containerise early
+
+Create the five services expected by the brief:
+
+- `web`
+- `api`
+- `worker`
+- `postgres`
+- `redis`
+
+Add health checks and wait for dependencies rather than relying on startup timing. Test from a clean clone before the demo.
+
+## 10. Suggested milestone plan
+
+### Milestone 1 — Traceable ingestion
+
+- Monorepo and Docker Compose start successfully.
+- Upload, storage, text extraction, OCR, and page viewer work.
+- Company JSON and CSV data can be imported.
+
+### Milestone 2 — Decision support
+
+- Extractor produces the compliance matrix.
+- Qualifier links company evidence and generates blockers.
+- Page citations open the correct PDF page.
+
+### Milestone 3 — Proposal workflow
+
+- Writer produces section drafts using real references.
+- Human corrections persist.
+- Compliance returns findings and triggers revisions.
+- DOCX export works.
+
+### Milestone 4 — Demo hardening
+
+- Scanned, incomplete, and unreadable inputs are handled.
+- Retries, timeouts, caching, and job progress are visible.
+- A clean clone starts with one Docker Compose command.
+- The two-minute demo is rehearsed with one go and one no-go example.
+
+## Daily working habits
+
+- Start from a user-visible slice, then add depth.
+- Keep prompts versioned beside their output schemas.
+- Save raw model responses only for debugging and redact secrets.
+- Write focused tests for deterministic eligibility rules and citation validation.
+- Use feature branches and small commits with descriptive messages.
+- Keep a short decision log in `docs/decisions/` when architecture changes.
+- Never commit `.env`, keys, uploaded tenders, generated proposals, or production data.
+
+## First tasks to implement
+
+1. Create the pnpm workspace and shared TypeScript configuration.
+2. Add Docker Compose with healthy PostgreSQL and Redis services.
+3. Create the Fastify API with `GET /health` and `POST /tenders`.
+4. Create the React upload screen and processing-status view.
+5. Store uploaded PDFs outside the Git working tree.
+6. Extract text page by page and persist `TenderPage` records.
+7. Add OCR fallback and test it with both supplied scanned tenders.
+8. Render the original PDF beside extracted requirements.
+
+Once these tasks work, the project has a stable foundation for the agent graph.
+

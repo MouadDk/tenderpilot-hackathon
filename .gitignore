@@ -1,0 +1,31 @@
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+
+# Dependencies and builds
+node_modules/
+dist/
+build/
+coverage/
+.turbo/
+.vite/
+
+# Logs and temporary output
+*.log
+tmp/
+temp/
+output/
+uploads/
+generated/
+
+# Editor and operating system files
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Organiser-provided challenge material and datasets
+/Cahier-des-charges-Sujet-01-TenderPilot.pdf
+/sujet-01-tenderpilot/
+
