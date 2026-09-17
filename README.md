@@ -105,6 +105,18 @@ pnpm infra:status
 
 Use `pnpm infra:down` when you want to stop the services. PostgreSQL and Redis data persist in Docker volumes.
 
+Local PostgreSQL connection details:
+
+| Setting | Value |
+| --- | --- |
+| Host | `localhost` |
+| Port | `5432` |
+| Database | `tenderpilot` |
+| Username | `tenderpilot` |
+| Password | `change-me-locally` |
+
+These development credentials live in the ignored `.env` file and may be changed there.
+
 Once the application scaffold is implemented, the required startup command will be:
 
 ```bash
@@ -148,7 +160,7 @@ Build traceability first. A simple interface with trustworthy evidence is more v
 
 ## Data
 
-The hackathon dataset and cahier des charges are intentionally excluded from Git because redistribution rights are not stated. Place your local copy under `sujet-01-tenderpilot/`; the application should import it through a seed command or through the UI. Do not hard-code the expected decisions for the ten sample tenders—the jury will test unseen documents.
+The hackathon dataset and cahier des charges are intentionally excluded from Git because redistribution rights are not stated. Keep the supplied files under `data/organizer/`; the application should import them through a seed command or through the UI. Do not hard-code the expected decisions for the ten sample tenders—the jury will test unseen documents.
 
 ## Current status
 
