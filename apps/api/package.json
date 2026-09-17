@@ -4,9 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "start": "node src/index.js",
-    "dev": "node --watch src/index.js",
-    "check": "node --check src/index.js && node --check src/app.js && node --check src/routes/health.js",
+    "start": "node --env-file=../../.env src/index.js",
+    "dev": "node --watch --env-file=../../.env src/index.js",
+    "check": "node --check src/index.js && node --check src/app.js && node --check src/infrastructure.js && node --check src/routes/health.js && node --check src/routes/tenders.js && node --check src/services/tenders.js",
     "test": "node --test"
   },
   "dependencies": {
@@ -15,6 +15,8 @@
     "@tenderpilot/contracts": "workspace:*",
     "@tenderpilot/database": "workspace:*",
     "@tenderpilot/document-processing": "workspace:*",
-    "fastify": "^5.2.1"
+    "bullmq": "^6.3.6",
+    "fastify": "^5.2.1",
+    "ioredis": "^6.0.0"
   }
 }

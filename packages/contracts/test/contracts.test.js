@@ -67,8 +67,8 @@ test("a processed readable page cannot have empty text", () => {
     status: "processed",
     text: "",
     warnings: [],
+    createdAt: "2026-09-17T12:00:00.000Z",
   });
 
   assert.equal(result.success, false);
 });
-

@@ -21,11 +21,27 @@ export const TenderSchema = z
     pageCount: z.number().int().positive(),
     status: z.enum([
       "uploaded",
+      "queued",
       "processing",
       "ready",
       "failed",
       "needs_review",
     ]),
+  })
+  .strict();
+
+export const TenderUploadSchema = z
+  .object({
+    id: EntityIdSchema,
+    sourceFileName: NonEmptyTextSchema,
+    storedFileName: NonEmptyTextSchema,
+    filePath: NonEmptyTextSchema,
+    fileHash: z.string().regex(/^[a-fA-F0-9]{64}$/, "Expected a SHA-256 hash"),
+    fileSize: z.number().int().positive(),
+    mimeType: z.literal("application/pdf"),
+    status: z.enum(["uploaded", "queued", "processing", "ready", "failed", "needs_review"]),
+    pageCount: z.number().int().nonnegative().default(0),
+    createdAt: IsoDateTimeSchema,
   })
   .strict();
 
@@ -39,6 +55,7 @@ export const TenderPageSchema = z
     text: z.string(),
     confidence: ConfidenceSchema.optional(),
     warnings: z.array(NonEmptyTextSchema).default([]),
+    createdAt: IsoDateTimeSchema,
   })
   .strict()
   .superRefine((page, context) => {
@@ -59,11 +76,14 @@ export const ExtractionRunSchema = z
     startedAt: IsoDateTimeSchema.optional(),
     completedAt: IsoDateTimeSchema.optional(),
     pageIds: z.array(EntityIdSchema).default([]),
+    pagesTotal: z.number().int().nonnegative().default(0),
+    pagesProcessed: z.number().int().nonnegative().default(0),
+    processorVersion: z.string().trim().min(1).optional(),
     errors: z.array(NonEmptyTextSchema).default([]),
   })
   .strict();
 
 /** @typedef {z.infer<typeof TenderSchema>} Tender */
+/** @typedef {z.infer<typeof TenderUploadSchema>} TenderUpload */
 /** @typedef {z.infer<typeof TenderPageSchema>} TenderPage */
 /** @typedef {z.infer<typeof ExtractionRunSchema>} ExtractionRun */
-

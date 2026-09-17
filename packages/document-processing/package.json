@@ -5,10 +5,11 @@
   "type": "module",
   "exports": "./src/index.js",
   "scripts": {
-    "check": "node --check src/index.js && node --check src/hash.js",
+    "check": "node --check src/index.js && node --check src/hash.js && node --check src/extract-pages.js",
     "test": "node --test"
   },
   "dependencies": {
-    "@tenderpilot/contracts": "workspace:*"
+    "@tenderpilot/contracts": "workspace:*",
+    "pdfjs-dist": "^6.3.289"
   }
 }

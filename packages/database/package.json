@@ -5,7 +5,8 @@
   "type": "module",
   "exports": "./src/index.js",
   "scripts": {
-    "check": "node --check src/index.js && node --check src/client.js"
+    "check": "node --check src/index.js && node --check src/client.js && node --check src/migrate.js && node --check src/repositories/tenders.js",
+    "db:migrate": "node --env-file=../../.env src/migrate.js"
   },
   "dependencies": {
     "@tenderpilot/contracts": "workspace:*",

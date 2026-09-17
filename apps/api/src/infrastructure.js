@@ -1,0 +1,44 @@
+import { fileURLToPath } from "node:url";
+import IORedis from "ioredis";
+import { Queue } from "bullmq";
+import { getPool } from "@tenderpilot/database";
+import { createTenderService } from "./services/tenders.js";
+
+export const EXTRACTION_QUEUE = "tender-extraction";
+
+export function createApiInfrastructure() {
+  const pool = getPool();
+  const redisUrl = process.env.REDIS_URL || "redis://localhost:6379";
+  const redis = new IORedis(redisUrl, {
+    lazyConnect: true,
+    maxRetriesPerRequest: 1,
+    connectTimeout: 2000,
+  });
+  redis.on("error", () => {});
+
+  const queueRedis = new IORedis(redisUrl, { maxRetriesPerRequest: 1 });
+  queueRedis.on("error", () => {});
+  const queue = new Queue(EXTRACTION_QUEUE, { connection: queueRedis });
+  const workspaceRoot = fileURLToPath(new URL("../../../", import.meta.url));
+  const uploadDirectory = process.env.UPLOAD_DIR || "data/uploads";
+
+  return {
+    pool,
+    healthChecks: {
+      postgres: async () => {
+        await pool.query("SELECT 1");
+      },
+      redis: async () => {
+        if (redis.status === "wait") await redis.connect();
+        await redis.ping();
+      },
+    },
+    tenderService: createTenderService({ pool, queue, workspaceRoot, uploadDirectory }),
+    async close() {
+      await queue.close();
+      queueRedis.disconnect();
+      if (redis.status !== "end") redis.disconnect();
+      await pool.end();
+    },
+  };
+}

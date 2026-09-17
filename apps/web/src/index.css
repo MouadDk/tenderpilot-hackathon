@@ -7,6 +7,9 @@
   --text-secondary: #9ca3af;
   --accent-cyan: #06b6d4;
   --accent-indigo: #6366f1;
+  --success: #34d399;
+  --danger: #fb7185;
+  --warning: #fbbf24;
   --accent-gradient: linear-gradient(135deg, #06b6d4 0%, #6366f1 100%);
   --font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
@@ -63,6 +66,56 @@ body {
   border: 1px solid rgba(6, 182, 212, 0.3);
 }
 
+.hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(280px, 0.8fr);
+  gap: 2rem;
+  align-items: end;
+  padding: 3.5rem 0 1rem;
+}
+
+h1 {
+  max-width: 760px;
+  font-size: clamp(2.2rem, 5vw, 4.5rem);
+  line-height: 1.02;
+  letter-spacing: -0.045em;
+}
+
+h2 { font-size: 1.2rem; }
+
+.eyebrow {
+  margin-bottom: 0.7rem;
+  color: var(--accent-cyan);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.subtitle, .muted, .empty {
+  color: var(--text-secondary);
+}
+
+.subtitle {
+  max-width: 700px;
+  margin-top: 1rem;
+  font-size: 1.05rem;
+  line-height: 1.6;
+}
+
+.service-grid { display: grid; gap: 0.6rem; }
+.service {
+  display: flex;
+  justify-content: space-between;
+  padding: 0.8rem 1rem;
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  background: rgba(255,255,255,0.03);
+  font-size: 0.85rem;
+}
+.good { color: var(--success); }
+.bad { color: var(--danger); }
+
 .card {
   background: var(--bg-card);
   backdrop-filter: blur(12px);
@@ -72,11 +125,93 @@ body {
   margin-top: 2rem;
 }
 
-.grid {
+.upload-card {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-  gap: 1.5rem;
-  margin-top: 1.5rem;
+  grid-template-columns: 1fr auto;
+  gap: 1rem 2rem;
+  align-items: center;
+}
+
+.upload-form { display: flex; gap: 0.75rem; align-items: center; }
+input[type="file"] {
+  max-width: 300px;
+  color: var(--text-secondary);
+}
+button, .section-heading a {
+  border: 0;
+  border-radius: 8px;
+  padding: 0.75rem 1rem;
+  color: white;
+  background: var(--accent-indigo);
+  cursor: pointer;
+  font: inherit;
+  font-weight: 650;
+  text-decoration: none;
+}
+button:disabled { cursor: not-allowed; opacity: 0.5; }
+
+.workspace {
+  display: grid;
+  grid-template-columns: minmax(260px, 0.7fr) minmax(0, 1.5fr);
+  gap: 1.25rem;
+}
+.section-heading {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  align-items: center;
+  margin-bottom: 1rem;
+}
+.count {
+  padding: 0.25rem 0.6rem;
+  border-radius: 99px;
+  background: rgba(99,102,241,0.2);
+}
+.tender-list { align-self: start; }
+.tender-row {
+  display: grid;
+  width: 100%;
+  grid-template-columns: 1fr auto;
+  gap: 0.3rem 0.75rem;
+  margin-top: 0.6rem;
+  text-align: left;
+  background: rgba(255,255,255,0.03);
+  border: 1px solid var(--border-color);
+}
+.tender-row.selected { border-color: var(--accent-cyan); }
+.tender-row small { grid-column: 1 / -1; color: var(--text-secondary); }
+.file-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.status { font-size: 0.7rem; text-transform: uppercase; color: var(--text-secondary); }
+.status-ready { color: var(--success); }
+.status-failed, .status-needs_review { color: var(--warning); }
+
+.pages { display: grid; gap: 1rem; max-height: 680px; overflow: auto; padding-right: 0.3rem; }
+.page { border: 1px solid var(--border-color); border-radius: 10px; overflow: hidden; }
+.page-meta { display: flex; justify-content: space-between; padding: 0.75rem 1rem; background: rgba(255,255,255,0.04); }
+.page-meta span { color: var(--text-secondary); font-size: 0.8rem; }
+.page pre {
+  padding: 1rem;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: #dbeafe;
+  font: 0.82rem/1.6 ui-monospace, SFMono-Regular, Consolas, monospace;
+}
+.warning, .error-message {
+  grid-column: 1 / -1;
+  margin-top: 0.6rem;
+  color: var(--warning);
+}
+.error-message { color: var(--danger); }
+.empty { padding: 1rem 0; }
+.empty.large { min-height: 260px; display: grid; place-items: center; text-align: center; }
+.status-indicator.online { background-color: var(--success); box-shadow: 0 0 10px var(--success); }
+.status-indicator.offline { background-color: var(--danger); box-shadow: 0 0 10px var(--danger); }
+
+@media (max-width: 800px) {
+  .hero, .workspace, .upload-card { grid-template-columns: 1fr; }
+  .upload-form { align-items: stretch; flex-direction: column; }
+  input[type="file"] { max-width: 100%; }
+  .header { align-items: flex-start; gap: 1rem; }
 }
 
 .status-indicator {

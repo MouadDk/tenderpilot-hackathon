@@ -41,9 +41,11 @@ pnpm test
 pnpm build:web
 ```
 
-The packages use native ES modules and share `@tenderpilot/contracts`. The API currently exposes a process-level liveness response; PostgreSQL and Redis readiness checks belong to Step 3.
+The packages use native ES modules and share `@tenderpilot/contracts`. The API now exposes PostgreSQL and Redis readiness through `GET /health`.
 
 ## 3. Make one vertical slice work
+
+**Status: complete.** A user can upload a PDF in the React application; the API validates, hashes, stores, and queues it; the worker extracts page-bounded text; and PostgreSQL retains the tender, pages, and extraction history. Pages without embedded text are marked `OCR_REQUIRED` for Step 4.
 
 Before adding every agent, implement one complete path:
 
@@ -124,7 +126,7 @@ Return structured findings with severity and target section. The orchestrator ma
 
 ## 9. Containerise early
 
-**Status: in progress.** Docker Compose, PostgreSQL 16 with pgvector, Redis 7, persistent volumes, and container health checks are complete. The `web`, `api`, and `worker` containers will be added after their Step 3 runtime behavior exists.
+**Status: in progress.** Docker Compose, PostgreSQL 16 with pgvector, Redis 7, persistent volumes, and container health checks are complete. The `web`, `api`, and `worker` now run locally; their production container definitions remain to be added.
 
 Create the five services expected by the brief:
 
@@ -189,11 +191,11 @@ Add health checks and wait for dependencies rather than relying on startup timin
 1. [x] Create the pnpm workspace and shared JavaScript and Zod contracts.
 2. [x] Add Docker Compose with healthy PostgreSQL and Redis services.
 3. [x] Scaffold the Fastify API, React application, worker, and shared packages.
-4. [ ] Extend `GET /health` with PostgreSQL and Redis readiness and add `POST /tenders`.
-5. [ ] Create the React upload screen and processing-status view.
-6. [ ] Store uploaded PDFs under ignored `data/uploads/` paths.
-7. [ ] Queue extraction work and persist `ExtractionRun` records.
-8. [ ] Extract text page by page and persist `TenderPage` records.
+4. [x] Extend `GET /health` with PostgreSQL and Redis readiness and add `POST /tenders`.
+5. [x] Create the React upload screen and processing-status view.
+6. [x] Store uploaded PDFs under ignored `data/uploads/` paths.
+7. [x] Queue extraction work and persist `ExtractionRun` records.
+8. [x] Extract text page by page and persist `TenderPage` records.
 9. [ ] Add OCR fallback and test it with both supplied scanned tenders.
 10. [ ] Render the original PDF beside extracted requirements.
 

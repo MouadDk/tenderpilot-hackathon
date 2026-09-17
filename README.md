@@ -107,6 +107,16 @@ pnpm infra:up
 pnpm infra:status
 ```
 
+Run the current application in three terminals:
+
+```powershell
+pnpm dev:api
+pnpm dev:worker
+pnpm dev:web
+```
+
+Open `http://localhost:5173`. The API automatically applies pending database migrations during development. You can also run them explicitly with `pnpm db:migrate`.
+
 Use `pnpm infra:down` when you want to stop the services. PostgreSQL and Redis data persist in Docker volumes.
 
 Local PostgreSQL connection details:

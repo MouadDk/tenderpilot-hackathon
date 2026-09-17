@@ -1,0 +1,147 @@
+import { getPool } from "../client.js";
+
+function mapTender(row) {
+  return {
+    id: row.id,
+    reference: row.reference,
+    title: row.title,
+    contractingAuthority: row.contracting_authority,
+    sourceFileName: row.source_file_name,
+    storedFileName: row.stored_file_name,
+    filePath: row.file_path,
+    fileHash: row.file_hash,
+    mimeType: row.mime_type,
+    fileSize: Number(row.file_size),
+    pageCount: row.page_count,
+    status: row.status,
+    errorMessage: row.error_message,
+    createdAt: row.created_at.toISOString(),
+    updatedAt: row.updated_at.toISOString(),
+  };
+}
+
+function mapPage(row) {
+  return {
+    id: row.id,
+    tenderId: row.tender_id,
+    pageNumber: row.page_number,
+    extractionMethod: row.extraction_method,
+    status: row.status,
+    text: row.text,
+    confidence: row.confidence === null ? undefined : Number(row.confidence),
+    warnings: row.warnings,
+    createdAt: row.created_at.toISOString(),
+  };
+}
+
+export async function createTender(input, pool = getPool()) {
+  const result = await pool.query(
+    `INSERT INTO tenders (
+      id, source_file_name, stored_file_name, file_path, file_hash,
+      mime_type, file_size, status
+    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+    RETURNING *`,
+    [
+      input.id,
+      input.sourceFileName,
+      input.storedFileName,
+      input.filePath,
+      input.fileHash,
+      input.mimeType,
+      input.fileSize,
+      input.status,
+    ],
+  );
+  return mapTender(result.rows[0]);
+}
+
+export async function findTenderByHash(fileHash, pool = getPool()) {
+  const result = await pool.query("SELECT * FROM tenders WHERE file_hash = $1", [fileHash]);
+  return result.rows[0] ? mapTender(result.rows[0]) : null;
+}
+
+export async function findTenderById(id, pool = getPool()) {
+  const result = await pool.query("SELECT * FROM tenders WHERE id = $1", [id]);
+  return result.rows[0] ? mapTender(result.rows[0]) : null;
+}
+
+export async function listTenders(pool = getPool()) {
+  const result = await pool.query("SELECT * FROM tenders ORDER BY created_at DESC");
+  return result.rows.map(mapTender);
+}
+
+export async function updateTenderStatus(id, status, values = {}, pool = getPool()) {
+  const result = await pool.query(
+    `UPDATE tenders
+     SET status = $2,
+         page_count = COALESCE($3, page_count),
+         error_message = $4,
+         updated_at = NOW()
+     WHERE id = $1
+     RETURNING *`,
+    [id, status, values.pageCount ?? null, values.errorMessage ?? null],
+  );
+  return result.rows[0] ? mapTender(result.rows[0]) : null;
+}
+
+export async function replaceTenderPages(tenderId, pages, pool = getPool()) {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("DELETE FROM tender_pages WHERE tender_id = $1", [tenderId]);
+    for (const page of pages) {
+      await client.query(
+        `INSERT INTO tender_pages (
+          id, tender_id, page_number, extraction_method, status,
+          text, confidence, warnings
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb)`,
+        [
+          page.id,
+          tenderId,
+          page.pageNumber,
+          page.extractionMethod,
+          page.status,
+          page.text,
+          page.confidence ?? null,
+          JSON.stringify(page.warnings ?? []),
+        ],
+      );
+    }
+    await client.query("COMMIT");
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+export async function listTenderPages(tenderId, pool = getPool()) {
+  const result = await pool.query(
+    "SELECT * FROM tender_pages WHERE tender_id = $1 ORDER BY page_number",
+    [tenderId],
+  );
+  return result.rows.map(mapPage);
+}
+
+export async function createExtractionRun(input, pool = getPool()) {
+  await pool.query(
+    `INSERT INTO extraction_runs (
+      id, tender_id, status, processor_version, started_at
+    ) VALUES ($1, $2, $3, $4, NOW())`,
+    [input.id, input.tenderId, input.status, input.processorVersion],
+  );
+}
+
+export async function completeExtractionRun(id, values, pool = getPool()) {
+  await pool.query(
+    `UPDATE extraction_runs
+     SET status = $2,
+         pages_total = $3,
+         pages_processed = $4,
+         errors = $5::jsonb,
+         completed_at = NOW()
+     WHERE id = $1`,
+    [id, values.status, values.pagesTotal, values.pagesProcessed, JSON.stringify(values.errors ?? [])],
+  );
+}
