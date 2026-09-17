@@ -93,7 +93,7 @@ export function App() {
             </p>
           </div>
           <div className="service-grid">
-            {[["API", serviceState.api], ["PostgreSQL", serviceState.postgres], ["Redis", serviceState.redis]].map(([label, status]) => (
+            {[["API", serviceState.api], ["PostgreSQL", serviceState.postgres], ["Redis", serviceState.redis], ["OCR", serviceState.ocr]].map(([label, status]) => (
               <div className="service" key={label}>
                 <span>{label}</span>
                 <strong className={status === "ok" ? "good" : "bad"}>{status ?? "checking"}</strong>
@@ -168,7 +168,10 @@ export function App() {
                       <article className="page" key={page.id}>
                         <div className="page-meta">
                           <strong>Page {page.pageNumber}</strong>
-                          <span>{page.extractionMethod}</span>
+                          <span>
+                            {page.extractionMethod}
+                            {page.confidence != null ? " · " + Math.round(page.confidence * 100) + "%" : ""}
+                          </span>
                         </div>
                         {page.warnings.length > 0 && (
                           <p className="warning">{page.warnings.join(", ")}</p>

@@ -17,6 +17,8 @@ tmp/
 temp/
 output/
 /data/uploads/
+/data/ocr-cache/
+/data/page-images/
 generated/
 
 # Editor and operating system files

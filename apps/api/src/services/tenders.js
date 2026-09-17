@@ -74,7 +74,7 @@ export function createTenderService({ pool, queue, workspaceRoot, uploadDirector
         const existing = await findTenderByHash(fileHash, pool);
         if (existing) {
           await unlink(temporaryPath);
-          if (existing.status === "failed") {
+          if (["failed", "needs_review"].includes(existing.status)) {
             const previousJob = await queue.getJob(existing.id);
             if (previousJob) await previousJob.remove();
             await queue.add(

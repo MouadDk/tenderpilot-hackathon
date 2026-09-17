@@ -45,6 +45,15 @@ export const TenderUploadSchema = z
   })
   .strict();
 
+export const OcrAttemptSchema = z
+  .object({
+    engine: z.enum(["paddleocr", "tesseract"]),
+    confidence: ConfidenceSchema.optional(),
+    qualityScore: ConfidenceSchema,
+    accepted: z.boolean(),
+  })
+  .strict();
+
 export const TenderPageSchema = z
   .object({
     id: EntityIdSchema,
@@ -55,6 +64,10 @@ export const TenderPageSchema = z
     text: z.string(),
     confidence: ConfidenceSchema.optional(),
     warnings: z.array(NonEmptyTextSchema).default([]),
+    pageImagePath: z.string().min(1).optional(),
+    imageChecksum: z.string().regex(/^[a-fA-F0-9]{64}$/).optional(),
+    processorVersion: z.string().trim().min(1).optional(),
+    ocrAttempts: z.array(OcrAttemptSchema).default([]),
     createdAt: IsoDateTimeSchema,
   })
   .strict()
@@ -85,5 +98,6 @@ export const ExtractionRunSchema = z
 
 /** @typedef {z.infer<typeof TenderSchema>} Tender */
 /** @typedef {z.infer<typeof TenderUploadSchema>} TenderUpload */
+/** @typedef {z.infer<typeof OcrAttemptSchema>} OcrAttempt */
 /** @typedef {z.infer<typeof TenderPageSchema>} TenderPage */
 /** @typedef {z.infer<typeof ExtractionRunSchema>} ExtractionRun */

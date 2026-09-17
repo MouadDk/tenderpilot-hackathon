@@ -5,7 +5,7 @@ import { buildApp } from "../src/app.js";
 test("GET /health returns infrastructure readiness", async (context) => {
   const app = buildApp({
     logger: false,
-    healthChecks: { postgres: async () => {}, redis: async () => {} },
+    healthChecks: { postgres: async () => {}, redis: async () => {}, ocr: async () => {} },
   });
   context.after(() => app.close());
   const response = await app.inject({
@@ -17,7 +17,7 @@ test("GET /health returns infrastructure readiness", async (context) => {
   const payload = JSON.parse(response.payload);
   assert.equal(payload.status, "ok");
   assert.equal(payload.service, "tenderpilot-api");
-  assert.deepEqual(payload.services, { api: "ok", postgres: "ok", redis: "ok" });
+  assert.deepEqual(payload.services, { api: "ok", postgres: "ok", redis: "ok", ocr: "ok" });
   assert.ok(payload.timestamp);
 });
 
@@ -27,6 +27,7 @@ test("GET /health reports a failed dependency", async (context) => {
     healthChecks: {
       postgres: async () => { throw new Error("offline"); },
       redis: async () => {},
+      ocr: async () => {},
     },
   });
   context.after(() => app.close());

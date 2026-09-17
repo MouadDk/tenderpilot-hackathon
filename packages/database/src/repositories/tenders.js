@@ -30,6 +30,10 @@ function mapPage(row) {
     text: row.text,
     confidence: row.confidence === null ? undefined : Number(row.confidence),
     warnings: row.warnings,
+    pageImagePath: row.page_image_path ?? undefined,
+    imageChecksum: row.image_checksum ?? undefined,
+    processorVersion: row.processor_version,
+    ocrAttempts: row.ocr_attempts,
     createdAt: row.created_at.toISOString(),
   };
 }
@@ -93,8 +97,9 @@ export async function replaceTenderPages(tenderId, pages, pool = getPool()) {
       await client.query(
         `INSERT INTO tender_pages (
           id, tender_id, page_number, extraction_method, status,
-          text, confidence, warnings
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb)`,
+          text, confidence, warnings, page_image_path, image_checksum,
+          processor_version, ocr_attempts
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $10, $11, $12::jsonb)`,
         [
           page.id,
           tenderId,
@@ -104,6 +109,10 @@ export async function replaceTenderPages(tenderId, pages, pool = getPool()) {
           page.text,
           page.confidence ?? null,
           JSON.stringify(page.warnings ?? []),
+          page.pageImagePath ?? null,
+          page.imageChecksum ?? null,
+          page.processorVersion,
+          JSON.stringify(page.ocrAttempts ?? []),
         ],
       );
     }

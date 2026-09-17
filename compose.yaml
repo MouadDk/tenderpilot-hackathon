@@ -33,6 +33,24 @@ services:
       retries: 10
     restart: unless-stopped
 
+  ocr:
+    build:
+      context: ./services/ocr
+    environment:
+      PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK: "True"
+    ports:
+      - "8081:8081"
+    volumes:
+      - paddle_models:/root/.paddlex
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8081/health', timeout=5)"]
+      interval: 15s
+      timeout: 10s
+      retries: 40
+      start_period: 5m
+    restart: unless-stopped
+
 volumes:
   postgres_data:
   redis_data:
+  paddle_models:

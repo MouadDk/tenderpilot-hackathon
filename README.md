@@ -48,10 +48,10 @@ The application must use separate agent responsibilities. A single prompt that g
 - **Agent orchestration:** LangGraph
 - **Database:** PostgreSQL 16 with pgvector
 - **Queue and cache:** Redis 7 and BullMQ
-- **Document processing:** PDF text extraction plus OCR for scanned pages
+- **Document processing:** PDF.js extraction, PaddleOCR primary OCR, and Tesseract fallback
 - **LLM:** OpenAI-compatible Numeos endpoint, configured through environment variables
 - **Export:** DOCX first, with optional PDF generation
-- **Runtime:** Docker Compose with `web`, `api`, `worker`, `postgres`, and `redis`
+- **Runtime:** Docker Compose with PostgreSQL, Redis, and a local OCR service; the web, API, and worker currently run with pnpm
 
 The suggested monorepo layout is:
 
@@ -100,7 +100,7 @@ Copy-Item .env.example .env
 
 Never commit `.env` or place an API key directly in source code. An exposed API key is an eliminatory condition in the challenge.
 
-Start the available PostgreSQL and Redis infrastructure:
+Start PostgreSQL, Redis, and the free local PaddleOCR service:
 
 ```bash
 pnpm infra:up
@@ -117,7 +117,7 @@ pnpm dev:web
 
 Open `http://localhost:5173`. The API automatically applies pending database migrations during development. You can also run them explicitly with `pnpm db:migrate`.
 
-Use `pnpm infra:down` when you want to stop the services. PostgreSQL and Redis data persist in Docker volumes.
+The first OCR startup downloads its models and can take a few minutes. Later starts reuse the Docker model volume. Use `pnpm infra:down` when you want to stop the services. PostgreSQL, Redis, and OCR model data persist in Docker volumes.
 
 Local PostgreSQL connection details:
 
@@ -182,7 +182,7 @@ The hackathon dataset and cahier des charges are intentionally excluded from Git
 - [x] Product scope and architecture documented
 - [x] JavaScript workspace and shared Zod contracts
 - [x] Application monorepo scaffold
-- [ ] PDF extraction and OCR pipeline
+- [x] PDF extraction and dual-engine OCR pipeline
 - [ ] Structured requirements and page citations
 - [ ] Eligibility engine and go/no-go explanation
 - [ ] Proposal generation and human review

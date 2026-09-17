@@ -21,6 +21,7 @@ export function createApiInfrastructure() {
   const queue = new Queue(EXTRACTION_QUEUE, { connection: queueRedis });
   const workspaceRoot = fileURLToPath(new URL("../../../", import.meta.url));
   const uploadDirectory = process.env.UPLOAD_DIR || "data/uploads";
+  const ocrServiceUrl = process.env.OCR_SERVICE_URL || "http://localhost:8081";
 
   return {
     pool,
@@ -31,6 +32,12 @@ export function createApiInfrastructure() {
       redis: async () => {
         if (redis.status === "wait") await redis.connect();
         await redis.ping();
+      },
+      ocr: async () => {
+        const response = await fetch(ocrServiceUrl + "/health", {
+          signal: AbortSignal.timeout(2000),
+        });
+        if (!response.ok) throw new Error("OCR service is unavailable");
       },
     },
     tenderService: createTenderService({ pool, queue, workspaceRoot, uploadDirectory }),

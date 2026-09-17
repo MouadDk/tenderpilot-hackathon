@@ -13,6 +13,7 @@ import {
 } from "@tenderpilot/database";
 import {
   DOCUMENT_PROCESSOR_VERSION,
+  createOcrPipeline,
   extractPagesFromPdf,
 } from "@tenderpilot/document-processing";
 
@@ -43,8 +44,14 @@ export function startWorker() {
       );
       await updateTenderStatus(tenderId, "processing", {}, pool);
 
+      const ocrPipeline = createOcrPipeline();
       try {
-        const extracted = await extractPagesFromPdf(resolve(workspaceRoot, tender.filePath));
+        const relativeImageDirectory = "data/page-images/" + tenderId;
+        const extracted = await extractPagesFromPdf(resolve(workspaceRoot, tender.filePath), {
+          ocrPipeline,
+          pageImageDirectory: resolve(workspaceRoot, relativeImageDirectory),
+          relativeImageDirectory,
+        });
         const createdAt = new Date().toISOString();
         const pages = extracted.map((page) => ({
           ...page,
@@ -77,6 +84,8 @@ export function startWorker() {
         );
         await updateTenderStatus(tenderId, "failed", { errorMessage: error.message }, pool);
         throw error;
+      } finally {
+        await ocrPipeline.close();
       }
     },
     { connection, concurrency: 2 },

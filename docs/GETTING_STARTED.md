@@ -59,6 +59,8 @@ Preserve the page boundary at extraction time. It is difficult to reconstruct re
 
 ## 4. Add OCR with honest failure handling
 
+**Status: complete.** Pages without usable embedded text are rendered to PNG and processed locally with PP-OCRv6-tiny. Low-quality or failed primary results trigger the French and English Tesseract fallback. A deterministic quality score chooses the stronger acceptable result. The selected engine, confidence, warnings, image checksum, processor version, image reference, and both OCR attempts are persisted for review.
+
 Detect pages with no text or implausibly little text and enqueue OCR work. Store, per page:
 
 - extraction method (`text` or `ocr`);
@@ -126,7 +128,7 @@ Return structured findings with severity and target section. The orchestrator ma
 
 ## 9. Containerise early
 
-**Status: in progress.** Docker Compose, PostgreSQL 16 with pgvector, Redis 7, persistent volumes, and container health checks are complete. The `web`, `api`, and `worker` now run locally; their production container definitions remain to be added.
+**Status: in progress.** Docker Compose, PostgreSQL 16 with pgvector, Redis 7, the PaddleOCR CPU service, persistent volumes, and container health checks are complete. The `web`, `api`, and `worker` now run locally; their production container definitions remain to be added.
 
 Create the five services expected by the brief:
 
@@ -145,6 +147,8 @@ pnpm infra:status
 ```
 
 PostgreSQL includes the `pgvector` extension used for semantic search. Redis stores short-lived queues and job state for background work such as OCR and proposal generation. Their data remains in Docker volumes when the containers stop. Run `pnpm infra:down` to stop them.
+
+PaddleOCR is the primary local OCR engine. Tesseract.js runs inside the worker as a second engine when the primary result fails or does not meet the quality threshold. Both engines are free and run without an external OCR API key.
 
 Add health checks and wait for dependencies rather than relying on startup timing. Test from a clean clone before the demo.
 
@@ -196,7 +200,7 @@ Add health checks and wait for dependencies rather than relying on startup timin
 6. [x] Store uploaded PDFs under ignored `data/uploads/` paths.
 7. [x] Queue extraction work and persist `ExtractionRun` records.
 8. [x] Extract text page by page and persist `TenderPage` records.
-9. [ ] Add OCR fallback and test it with both supplied scanned tenders.
+9. [x] Add PaddleOCR with Tesseract fallback and test both supplied scanned tenders.
 10. [ ] Render the original PDF beside extracted requirements.
 
 Once these tasks work, the project has a stable foundation for the agent graph.

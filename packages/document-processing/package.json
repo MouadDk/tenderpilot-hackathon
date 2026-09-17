@@ -5,11 +5,13 @@
   "type": "module",
   "exports": "./src/index.js",
   "scripts": {
-    "check": "node --check src/index.js && node --check src/hash.js && node --check src/extract-pages.js",
+    "check": "node --check src/index.js && node --check src/hash.js && node --check src/extract-pages.js && node --check src/ocr-quality.js && node --check src/ocr-pipeline.js && node --check src/paddle-ocr.js && node --check src/tesseract-ocr.js",
     "test": "node --test"
   },
   "dependencies": {
+    "@napi-rs/canvas": "^1.0.9",
     "@tenderpilot/contracts": "workspace:*",
-    "pdfjs-dist": "^6.3.289"
+    "pdfjs-dist": "^6.3.289",
+    "tesseract.js": "^7.0.0"
   }
 }

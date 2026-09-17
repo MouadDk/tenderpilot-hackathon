@@ -1,8 +1,11 @@
-import { readFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { createCanvas } from "@napi-rs/canvas";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 
-export const DOCUMENT_PROCESSOR_VERSION = "pdfjs-1";
+export const DOCUMENT_PROCESSOR_VERSION = "pdfjs-ocr-2";
 const pdfjsAssetsUrl = new URL("../node_modules/pdfjs-dist/", import.meta.url);
 const cMapUrl = `${fileURLToPath(new URL("cmaps/", pdfjsAssetsUrl)).replaceAll("\\", "/")}/`;
 const standardFontDataUrl = `${fileURLToPath(new URL("standard_fonts/", pdfjsAssetsUrl)).replaceAll("\\", "/")}/`;
@@ -22,7 +25,18 @@ function normalizePageText(items) {
  * Pages without useful embedded text are marked for the Step 4 OCR fallback.
  * @param {string} filePath
  */
-export async function extractPagesFromPdf(filePath) {
+async function renderPageToPng(page) {
+  const viewport = page.getViewport({ scale: 2.5 });
+  const canvas = createCanvas(Math.ceil(viewport.width), Math.ceil(viewport.height));
+  const context = canvas.getContext("2d");
+  await page.render({ canvasContext: context, canvas, viewport }).promise;
+  return canvas.toBuffer("image/png");
+}
+
+export async function extractPagesFromPdf(
+  filePath,
+  { ocrPipeline, pageImageDirectory, relativeImageDirectory } = {},
+) {
   const data = new Uint8Array(await readFile(filePath));
   const loadingTask = getDocument({
     data,
@@ -40,14 +54,45 @@ export async function extractPagesFromPdf(filePath) {
       const text = normalizePageText(content.items);
       const requiresOcr = text.length < 20;
 
-      pages.push({
-        pageNumber,
-        extractionMethod: requiresOcr ? "unreadable" : "text",
-        status: requiresOcr ? "failed" : "processed",
-        text,
-        confidence: requiresOcr ? undefined : 1,
-        warnings: requiresOcr ? ["OCR_REQUIRED"] : [],
-      });
+      if (requiresOcr && ocrPipeline) {
+        const image = await renderPageToPng(page);
+        const imageChecksum = createHash("sha256").update(image).digest("hex");
+        const imageFileName = "page-" + pageNumber + ".png";
+        let pageImagePath;
+        if (pageImageDirectory && relativeImageDirectory) {
+          await mkdir(pageImageDirectory, { recursive: true });
+          await writeFile(join(pageImageDirectory, imageFileName), image);
+          pageImagePath = (relativeImageDirectory + "/" + imageFileName).replaceAll("\\", "/");
+        }
+        const result = await ocrPipeline.recognize(image);
+        const engineWarnings = result.engine ? ["OCR_ENGINE:" + result.engine] : [];
+        const qualityWarnings = ["OCR_QUALITY:" + result.qualityScore.toFixed(3)];
+        pages.push({
+          pageNumber,
+          extractionMethod: result.accepted ? "ocr" : "unreadable",
+          status: result.accepted ? "processed" : "failed",
+          text: result.text,
+          confidence: result.confidence,
+          pageImagePath,
+          imageChecksum,
+          processorVersion: DOCUMENT_PROCESSOR_VERSION,
+          ocrAttempts: result.attempts,
+          warnings: result.accepted
+            ? [...engineWarnings, ...qualityWarnings, ...result.warnings]
+            : ["OCR_REQUIRED", ...engineWarnings, ...qualityWarnings, ...result.warnings],
+        });
+      } else {
+        pages.push({
+          pageNumber,
+          extractionMethod: requiresOcr ? "unreadable" : "text",
+          status: requiresOcr ? "failed" : "processed",
+          text,
+          confidence: requiresOcr ? undefined : 1,
+          processorVersion: DOCUMENT_PROCESSOR_VERSION,
+          ocrAttempts: [],
+          warnings: requiresOcr ? ["OCR_REQUIRED"] : [],
+        });
+      }
 
       page.cleanup();
     }
