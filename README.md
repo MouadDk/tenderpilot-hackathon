@@ -58,7 +58,7 @@ The suggested monorepo layout is:
 ```text
 apps/
   web/                 React interface
-  api/                 Fastify API and LangGraph workflows
+  api/                 Fastify HTTP API
   worker/              OCR and background jobs
 packages/
   contracts/           Shared Zod schemas and JavaScript contracts
@@ -67,11 +67,12 @@ packages/
   database/            Schema, migrations, repositories, and seed scripts
 docs/
   GETTING_STARTED.md    Implementation plan and working conventions
+  GIT_WORKFLOW.md       Branch, commit, and release conventions
 ```
 
 ## Getting started
 
-The repository currently contains the project definition and implementation plan. Start with the detailed guide in [`docs/GETTING_STARTED.md`](docs/GETTING_STARTED.md).
+The repository contains the project definition, shared contracts, local infrastructure, and the initial API, web, worker, database, document-processing, and agents package scaffolds. Continue with the detailed guide in [`docs/GETTING_STARTED.md`](docs/GETTING_STARTED.md).
 
 Use [`docs/GIT_WORKFLOW.md`](docs/GIT_WORKFLOW.md) for professional branches, commit prefixes, issue references, pull requests, and release tags.
 
@@ -117,7 +118,7 @@ Local PostgreSQL connection details:
 
 These development credentials live in the ignored `.env` file and may be changed there.
 
-Once the application scaffold is implemented, the required startup command will be:
+Once Dockerfiles for the API, web application, and worker are added, the complete application startup command will be:
 
 ```bash
 docker compose up --build
@@ -167,7 +168,7 @@ The hackathon dataset and cahier des charges are intentionally excluded from Git
 - [x] Challenge and dataset analysed
 - [x] Product scope and architecture documented
 - [x] JavaScript workspace and shared Zod contracts
-- [ ] Application monorepo scaffold
+- [x] Application monorepo scaffold
 - [ ] PDF extraction and OCR pipeline
 - [ ] Structured requirements and page citations
 - [ ] Eligibility engine and go/no-go explanation

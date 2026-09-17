@@ -1,0 +1,16 @@
+{
+  "name": "@tenderpilot/worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js",
+    "check": "node --check src/index.js && node --check src/worker.js"
+  },
+  "dependencies": {
+    "@tenderpilot/contracts": "workspace:*",
+    "@tenderpilot/database": "workspace:*",
+    "@tenderpilot/document-processing": "workspace:*"
+  }
+}

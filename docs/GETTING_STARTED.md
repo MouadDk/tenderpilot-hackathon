@@ -19,22 +19,29 @@ Use explicit states such as `satisfied`, `not_satisfied`, `unknown`, and `needs_
 
 ## 2. Scaffold the monorepo
 
-Use `pnpm` workspaces. A useful initial sequence is:
+**Status: complete.** The pnpm workspace, root JavaScript configuration, shared packages (`contracts`, `database`, `document-processing`, `agents`), and application skeletons (`web`, `api`, `worker`) are scaffolded and ready for the Step 3 vertical slice.
 
-```bash
-corepack enable
-pnpm init
-pnpm create vite apps/web --template react
-mkdir -p apps/api apps/worker packages/contracts packages/agents packages/document-processing packages/database
+The completed workspace contains:
+
+```text
+apps/api                    Fastify application and API liveness route
+apps/web                    React and Vite application shell
+apps/worker                 Background worker entry point
+packages/contracts          Shared Zod schemas
+packages/database           PostgreSQL connection package
+packages/document-processing SHA-256 document utilities
+packages/agents             Shared orchestrator-state skeleton
 ```
 
-On PowerShell, create the directories with:
+Verify the scaffold with:
 
 ```powershell
-New-Item -ItemType Directory -Force apps/api, apps/worker, packages/contracts, packages/agents, packages/document-processing, packages/database
+pnpm check
+pnpm test
+pnpm build:web
 ```
 
-Add ESLint and Prettier once at the workspace root. Share Zod schemas between the API, worker, and web app so agent outputs are validated against one runtime contract. Prefer JavaScript modules with `type: "module"` and use JSDoc for important domain objects.
+The packages use native ES modules and share `@tenderpilot/contracts`. The API currently exposes a process-level liveness response; PostgreSQL and Redis readiness checks belong to Step 3.
 
 ## 3. Make one vertical slice work
 
@@ -117,6 +124,8 @@ Return structured findings with severity and target section. The orchestrator ma
 
 ## 9. Containerise early
 
+**Status: in progress.** Docker Compose, PostgreSQL 16 with pgvector, Redis 7, persistent volumes, and container health checks are complete. The `web`, `api`, and `worker` containers will be added after their Step 3 runtime behavior exists.
+
 Create the five services expected by the brief:
 
 - `web`
@@ -178,12 +187,14 @@ Add health checks and wait for dependencies rather than relying on startup timin
 ## First tasks to implement
 
 1. [x] Create the pnpm workspace and shared JavaScript and Zod contracts.
-2. Add Docker Compose with healthy PostgreSQL and Redis services.
-3. Create the Fastify API with `GET /health` and `POST /tenders`.
-4. Create the React upload screen and processing-status view.
-5. Store uploaded PDFs outside the Git working tree.
-6. Extract text page by page and persist `TenderPage` records.
-7. Add OCR fallback and test it with both supplied scanned tenders.
-8. Render the original PDF beside extracted requirements.
+2. [x] Add Docker Compose with healthy PostgreSQL and Redis services.
+3. [x] Scaffold the Fastify API, React application, worker, and shared packages.
+4. [ ] Extend `GET /health` with PostgreSQL and Redis readiness and add `POST /tenders`.
+5. [ ] Create the React upload screen and processing-status view.
+6. [ ] Store uploaded PDFs under ignored `data/uploads/` paths.
+7. [ ] Queue extraction work and persist `ExtractionRun` records.
+8. [ ] Extract text page by page and persist `TenderPage` records.
+9. [ ] Add OCR fallback and test it with both supplied scanned tenders.
+10. [ ] Render the original PDF beside extracted requirements.
 
 Once these tasks work, the project has a stable foundation for the agent graph.
