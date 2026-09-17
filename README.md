@@ -60,16 +60,25 @@ apps/
   web/                 React interface
   api/                 Fastify HTTP API
   worker/              OCR and background jobs
+  worker/              OCR and background jobs
 packages/
   contracts/           Shared Zod schemas and JavaScript contracts
   agents/              Agent nodes, prompts, tools, and graph state
   document-processing/ PDF extraction, OCR, chunking, and page coordinates
   database/            Schema, migrations, repositories, and seed scripts
 docs/
-  GETTING_STARTED.md    Implementation plan and working conventions
-  WORKFLOW_DIAGRAMS.md  Process and agent workflow diagrams
-  GIT_WORKFLOW.md       Branch, commit, and release conventions
+  LIVRABLE_COMPREHENSION_METIER.md  Livrable métier : problème, utilisateur, périmètre
+  GETTING_STARTED.md                Implementation plan and working conventions
+  WORKFLOW_DIAGRAMS.md              Process and agent workflow diagrams
+  GIT_WORKFLOW.md                   Branch, commit, and release conventions
 ```
+
+## Documentation & Livrables
+
+- 📄 **[Livrable de Compréhension Métier](docs/LIVRABLE_COMPREHENSION_METIER.md)** : Le problème des PME marocaines face aux appels d'offres, l'analyse des personas, et le périmètre complet (In-Scope, Out-of-Scope, règles de fiabilité).
+- 🛠️ **[Guide de Démarrage](docs/GETTING_STARTED.md)** : Instructions d'installation, feuille de route des jalons et commandes utiles.
+- 📐 **[Diagrammes d'Architecture et Workflows](docs/WORKFLOW_DIAGRAMS.md)** : Schémas des flux de données, pipeline OCR dual et boucles agentiques LangGraph.
+- 🌿 **[Conventions Git](docs/GIT_WORKFLOW.md)** : Stratégie de branches, préfixes de commit et versionnage.
 
 ## Getting started
 
