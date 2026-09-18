@@ -62,7 +62,10 @@ test("company entities become attributable knowledge chunks", () => {
   assert.deepEqual(new Set(chunks.map((chunk) => chunk.sourceType)), new Set([
     "profile", "document", "reference", "team_member",
   ]));
-  assert.ok(chunks.find((chunk) => chunk.sourceId === "DOC-CNSS").content.includes("2026-04-24"));
+  const cnss = chunks.find((chunk) => chunk.sourceId === "DOC-CNSS");
+  assert.ok(cnss.content.includes("2026-04-24"));
+  assert.doesNotMatch(cnss.content, /Statut|available/);
+  assert.equal(cnss.metadata.status, undefined);
   assert.ok(chunks.every((chunk) => /^[a-f0-9]{64}$/.test(chunk.contentHash)));
 });
 

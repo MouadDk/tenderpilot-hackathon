@@ -62,8 +62,10 @@ export function buildCompanyChunks({ profile, documents = [], references = [], t
   }));
 
   for (const document of documents) {
+    // No stored status here: validity depends on each tender's deadline, so only the
+    // raw dates are indexed and the Qualifier computes validity per tender.
     const header = [
-      `Document: ${document.title}. Type: ${document.type}. Statut: ${document.status}.`,
+      `Document: ${document.title}. Type: ${document.type}.`,
       document.issuedAt ? `Date de délivrance: ${document.issuedAt}.` : "",
       document.expiresAt ? `Date d'expiration: ${document.expiresAt}.` : "",
       `Fichier: ${document.fileName}.`,
@@ -76,7 +78,6 @@ export function buildCompanyChunks({ profile, documents = [], references = [], t
       body: `${header}\n${document.extractedText || "Aucun texte extrait."}`,
       metadata: {
         documentType: document.type,
-        status: document.status,
         issuedAt: document.issuedAt,
         expiresAt: document.expiresAt,
         fileName: document.fileName,
