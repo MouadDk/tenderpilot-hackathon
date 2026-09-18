@@ -8,6 +8,7 @@ import {
   evaluateDeterministicRequirement,
   factualNumbers,
   parseTeamComposition,
+  pastProposalLabel,
   planStaffing,
   SECTION_PLAN,
   validateSectionDraft,
@@ -169,6 +170,14 @@ test("a known gap must be flagged and never hidden by a blanket compliance claim
     { text: "[À COMPLÉTER : 1 ingénieur de développement supplémentaire]", sourceIds: [] },
   ], { missingItems: ["1 ingénieur de développement supplémentaire"] }), { evidence, requirements: [teamRequirement], staffingPlan });
   assert.deepEqual(honest, []);
+});
+
+test("past proposal labels keep only the title before the object", () => {
+  assert.equal(
+    pastProposalLabel("MÉMOIRE TECHNIQUE — Office National des Aéroports Objet : La refonte du portail citoyen. Marché exécuté en 2023"),
+    "MÉMOIRE TECHNIQUE — Office National des Aéroports",
+  );
+  assert.ok(pastProposalLabel("x".repeat(200)).length <= 90);
 });
 
 test("a section with missing evidence is marked for human review", () => {

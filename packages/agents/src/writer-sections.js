@@ -173,12 +173,19 @@ function teamEvidence(team) {
   }));
 }
 
+/** "MÉMOIRE TECHNIQUE — Client Objet : …" keeps only the part before "Objet". */
+export function pastProposalLabel(title) {
+  const head = String(title || "Mémoire technique").split(/\s+Objet\s*:/i)[0].trim();
+  return head.length > 90 ? `${head.slice(0, 87)}…` : head;
+}
+
 /** Groups retrieved past-proposal chunks into one citable passage per document. */
 export function pastProposalEvidence(chunks) {
   const byDocument = new Map();
   for (const chunk of chunks) {
     if (chunk.metadata?.kind !== "past_proposal") continue;
-    const entry = byDocument.get(chunk.sourceId) ?? { id: chunk.sourceId, kind: "past_proposal", label: chunk.sourceTitle, parts: [] };
+    const entry = byDocument.get(chunk.sourceId)
+      ?? { id: chunk.sourceId, kind: "past_proposal", label: pastProposalLabel(chunk.sourceTitle), parts: [] };
     entry.parts.push(chunk.content);
     byDocument.set(chunk.sourceId, entry);
   }

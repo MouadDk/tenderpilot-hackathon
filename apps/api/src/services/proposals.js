@@ -5,11 +5,13 @@ import {
   findProposalByTender,
   findProposalSection,
   findTenderById,
+  getCompanyProfile,
   listHumanRevisions,
   listProposalSections,
   saveHumanSectionEdit,
   setSectionStatus,
 } from "@tenderpilot/database";
+import { buildProposalExportModel, renderProposalDocx } from "./proposal-docx.js";
 
 function httpError(statusCode, message) {
   return Object.assign(new Error(message), { statusCode });
@@ -97,6 +99,28 @@ export function createProposalService({ pool, queue }) {
     async reopenSection(sectionId) {
       await requireSection(sectionId);
       return setSectionStatus(sectionId, "needs_review", pool);
+    },
+
+    async exportDocx(tenderId) {
+      const [tender, proposal, profile] = await Promise.all([
+        findTenderById(tenderId, pool),
+        findProposalByTender(tenderId, pool),
+        getCompanyProfile(pool),
+      ]);
+      if (!tender) throw httpError(404, "Tender not found");
+      if (!proposal) throw httpError(404, "No proposal has been written for this tender");
+      const sections = await listProposalSections(proposal.id, pool);
+      if (!sections.length) throw httpError(409, "The proposal has no sections yet");
+      const model = buildProposalExportModel({
+        proposal,
+        sections,
+        companyName: profile?.legalName ?? "Entreprise",
+        tenderLabel: `Appel d'offres ${tender.sourceFileName.replace(/\.pdf$/i, "")}`,
+      });
+      return {
+        buffer: await renderProposalDocx(model),
+        fileName: `memoire-technique-${tender.sourceFileName.replace(/\.pdf$/i, "")}.docx`,
+      };
     },
 
     async regenerateSection(sectionId, { instruction }) {

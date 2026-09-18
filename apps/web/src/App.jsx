@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { ProposalPanel } from "./ProposalPanel.jsx";
 
 function normalizeMatchText(value) {
   return String(value || "")
@@ -498,12 +499,33 @@ export function App() {
                       >
                         Go / No-Go
                       </button>
+                      <button
+                        type="button"
+                        className={reviewMode === "proposal" ? "active" : ""}
+                        onClick={() => setReviewMode("proposal")}
+                        disabled={!qualification}
+                      >
+                        Mémoire technique
+                      </button>
                       <span className={`analysis-status analysis-status-${analysisStatus}`}>
                         Extractor: {analysisStatus.replaceAll("_", " ")}
                       </span>
                     </div>
 
-                    {reviewMode === "qualification" ? (
+                    {reviewMode === "proposal" ? (
+                      <ProposalPanel
+                        tenderId={selectedTender.id}
+                        decision={qualification?.decision}
+                        requirements={requirements}
+                        onOpenPage={(requirement) => {
+                          const targetPage = pages.find((page) => page.pageNumber === requirement.sourcePage);
+                          setActivePageNumber(requirement.sourcePage);
+                          setFocusedCitation(requirement);
+                          setViewerMode(targetPage?.pageImagePath ? "image" : "pdf");
+                          setReviewMode("pages");
+                        }}
+                      />
+                    ) : reviewMode === "qualification" ? (
                       <div className="qualification-panel">
                         {["queued", "running"].includes(qualificationStatus) ? (
                           <div className="empty large">GPT-5.5 and the deterministic rules are checking company evidence…</div>
