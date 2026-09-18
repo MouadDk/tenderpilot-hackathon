@@ -34,6 +34,7 @@ function mapPage(row) {
     imageChecksum: row.image_checksum ?? undefined,
     processorVersion: row.processor_version,
     ocrAttempts: row.ocr_attempts,
+    textRegions: row.text_regions ?? [],
     createdAt: row.created_at.toISOString(),
   };
 }
@@ -99,7 +100,8 @@ export async function replaceTenderPages(tenderId, pages, pool = getPool()) {
           id, tender_id, page_number, extraction_method, status,
           text, confidence, warnings, page_image_path, image_checksum,
           processor_version, ocr_attempts
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $10, $11, $12::jsonb)`,
+          , text_regions
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $10, $11, $12::jsonb, $13::jsonb)`,
         [
           page.id,
           tenderId,
@@ -113,10 +115,52 @@ export async function replaceTenderPages(tenderId, pages, pool = getPool()) {
           page.imageChecksum ?? null,
           page.processorVersion,
           JSON.stringify(page.ocrAttempts ?? []),
+          JSON.stringify(page.textRegions ?? []),
         ],
       );
     }
     await client.query("COMMIT");
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+export async function correctTenderPageText(
+  { id, tenderId, pageNumber, correctedText, reason },
+  pool = getPool(),
+) {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const current = await client.query(
+      "SELECT * FROM tender_pages WHERE tender_id = $1 AND page_number = $2 FOR UPDATE",
+      [tenderId, pageNumber],
+    );
+    if (!current.rowCount) {
+      await client.query("ROLLBACK");
+      return null;
+    }
+    const page = current.rows[0];
+    const warnings = [...new Set([...(page.warnings ?? []), "OCR_MANUALLY_CORRECTED"])];
+    await client.query(
+      `INSERT INTO tender_page_revisions (
+        id, tender_page_id, tender_id, page_number, previous_text, corrected_text, reason
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      [id, page.id, tenderId, pageNumber, page.text, correctedText, reason],
+    );
+    const updated = await client.query(
+      `UPDATE tender_pages
+       SET text = $3, warnings = $4::jsonb
+       WHERE tender_id = $1 AND page_number = $2
+       RETURNING *`,
+      [tenderId, pageNumber, correctedText, JSON.stringify(warnings)],
+    );
+    await client.query("DELETE FROM requirements WHERE tender_id = $1", [tenderId]);
+    await client.query("COMMIT");
+    return mapPage(updated.rows[0]);
   } catch (error) {
     await client.query("ROLLBACK");
     throw error;

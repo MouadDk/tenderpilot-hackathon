@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { createCanvas } from "@napi-rs/canvas";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 
-export const DOCUMENT_PROCESSOR_VERSION = "pdfjs-ocr-2";
+export const DOCUMENT_PROCESSOR_VERSION = "pdfjs-ocr-3";
 const pdfjsAssetsUrl = new URL("../node_modules/pdfjs-dist/", import.meta.url);
 const cMapUrl = `${fileURLToPath(new URL("cmaps/", pdfjsAssetsUrl)).replaceAll("\\", "/")}/`;
 const standardFontDataUrl = `${fileURLToPath(new URL("standard_fonts/", pdfjsAssetsUrl)).replaceAll("\\", "/")}/`;
@@ -77,6 +77,7 @@ export async function extractPagesFromPdf(
           imageChecksum,
           processorVersion: DOCUMENT_PROCESSOR_VERSION,
           ocrAttempts: result.attempts,
+          textRegions: result.textRegions ?? [],
           warnings: result.accepted
             ? [...engineWarnings, ...qualityWarnings, ...result.warnings]
             : ["OCR_REQUIRED", ...engineWarnings, ...qualityWarnings, ...result.warnings],
@@ -90,6 +91,7 @@ export async function extractPagesFromPdf(
           confidence: requiresOcr ? undefined : 1,
           processorVersion: DOCUMENT_PROCESSOR_VERSION,
           ocrAttempts: [],
+          textRegions: [],
           warnings: requiresOcr ? ["OCR_REQUIRED"] : [],
         });
       }

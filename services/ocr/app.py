@@ -46,9 +46,25 @@ def recognize(file: UploadFile = File(...)):
 
     payload = results[0].json
     prediction = payload.get("res", payload)
-    texts = [str(value).strip() for value in prediction.get("rec_texts", []) if str(value).strip()]
+    raw_texts = [str(value).strip() for value in prediction.get("rec_texts", [])]
+    texts = [value for value in raw_texts if value]
     scores = [float(value) for value in prediction.get("rec_scores", [])]
+    polygons = prediction.get("rec_polys", prediction.get("dt_polys", []))
     confidence = sum(scores) / len(scores) if scores else 0.0
+    regions = []
+    for index, text in enumerate(raw_texts):
+        if not text:
+            continue
+        if index >= len(polygons):
+            break
+        polygon = np.asarray(polygons[index], dtype=float).tolist()
+        regions.append({
+            "text": text,
+            "confidence": max(0.0, min(1.0, scores[index] if index < len(scores) else 0.0)),
+            "polygon": polygon,
+            "imageWidth": image.width,
+            "imageHeight": image.height,
+        })
 
     return {
         "engine": "paddleocr",
@@ -56,4 +72,5 @@ def recognize(file: UploadFile = File(...)):
         "text": "\n".join(texts),
         "confidence": max(0.0, min(1.0, confidence)),
         "lineCount": len(texts),
+        "regions": regions,
     }

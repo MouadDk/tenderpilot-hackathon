@@ -15,6 +15,7 @@ const app = buildApp({
   healthChecks: infrastructure.healthChecks,
   tenderService: infrastructure.tenderService,
   companyService: infrastructure.companyService,
+  analysisService: infrastructure.analysisService,
 });
 
 app.addHook("onClose", () => infrastructure.close());

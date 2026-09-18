@@ -1,4 +1,43 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+
+function normalizeMatchText(value) {
+  return String(value || "")
+    .normalize("NFKC")
+    .replace(/[’‘`]/g, "'")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLocaleLowerCase("fr");
+}
+
+function CitationText({ text, citation }) {
+  const markRef = useRef(null);
+  useEffect(() => {
+    markRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [citation]);
+  if (!citation) return text || "No readable text found for this page.";
+  const exactIndex = text.indexOf(citation);
+  if (exactIndex < 0) return text;
+  return (
+    <>
+      {text.slice(0, exactIndex)}
+      <mark ref={markRef} className="citation-text-highlight">{citation}</mark>
+      {text.slice(exactIndex + citation.length)}
+    </>
+  );
+}
+
+function citationRegions(regions, citation) {
+  const needle = normalizeMatchText(citation);
+  if (!needle) return [];
+  return (regions ?? []).filter((region) => {
+    const line = normalizeMatchText(region.text);
+    if (line.length < 4) return false;
+    if (needle.includes(line) || line.includes(needle)) return true;
+    const words = line.split(" ").filter((word) => word.length > 2);
+    const matching = words.filter((word) => needle.includes(word)).length;
+    return words.length >= 3 && matching / words.length >= 0.7;
+  });
+}
 
 export function App() {
   const [apiHealth, setApiHealth] = useState(null);
@@ -10,6 +49,16 @@ export function App() {
   const [error, setError] = useState("");
   const [activePageNumber, setActivePageNumber] = useState(1);
   const [viewerMode, setViewerMode] = useState("pdf"); // "pdf" | "image"
+  const [reviewMode, setReviewMode] = useState("pages"); // "pages" | "requirements"
+  const [requirements, setRequirements] = useState([]);
+  const [analysisRun, setAnalysisRun] = useState(null);
+  const [analysisQueueStatus, setAnalysisQueueStatus] = useState(null);
+  const [analyzing, setAnalyzing] = useState(false);
+  const [analysisError, setAnalysisError] = useState("");
+  const [focusedCitation, setFocusedCitation] = useState(null);
+  const [editingOcr, setEditingOcr] = useState(false);
+  const [correctionText, setCorrectionText] = useState("");
+  const [savingCorrection, setSavingCorrection] = useState(false);
 
   const refresh = useCallback(async () => {
     try {
@@ -27,6 +76,14 @@ export function App() {
           (tender) => tender.id === selectedTender.id,
         );
         if (updated) setSelectedTender(updated);
+
+        const analysisResponse = await fetch(`/api/tenders/${selectedTender.id}/analysis`);
+        if (analysisResponse.ok) {
+          const analysis = await analysisResponse.json();
+          setRequirements(analysis.requirements ?? []);
+          setAnalysisRun(analysis.run ?? null);
+          setAnalysisQueueStatus(analysis.queueStatus ?? null);
+        }
       }
     } catch {
       setApiHealth({ status: "offline", services: {} });
@@ -81,12 +138,72 @@ export function App() {
     }
   }
 
+  async function analyzeTender() {
+    if (!selectedTender) return;
+    setAnalyzing(true);
+    setAnalysisError("");
+    setReviewMode("requirements");
+    try {
+      const response = await fetch(`/api/tenders/${selectedTender.id}/analyze`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "{}",
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.message || result.error || "Analysis could not start");
+      setAnalysisQueueStatus("queued");
+    } catch (analysisFailure) {
+      setAnalysisError(analysisFailure.message);
+    } finally {
+      setAnalyzing(false);
+    }
+  }
+
+  async function saveOcrCorrection() {
+    if (!selectedTender || !activePage || !correctionText.trim()) return;
+    setSavingCorrection(true);
+    setAnalysisError("");
+    try {
+      const response = await fetch(
+        `/api/tenders/${selectedTender.id}/pages/${activePage.pageNumber}/text`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            text: correctionText,
+            reason: "Correction humaine après vérification du PDF scanné",
+          }),
+        },
+      );
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.message || result.error || "OCR correction failed");
+      setPages((current) => current.map((page) =>
+        page.pageNumber === result.page.pageNumber ? result.page : page,
+      ));
+      setRequirements([]);
+      setAnalysisQueueStatus("queued");
+      setEditingOcr(false);
+      setFocusedCitation(null);
+    } catch (correctionError) {
+      setAnalysisError(correctionError.message);
+    } finally {
+      setSavingCorrection(false);
+    }
+  }
+
   const serviceState = apiHealth?.services ?? {};
   const activePage = pages.find((p) => p.pageNumber === activePageNumber) || pages[0] || null;
   const hasPageImage = Boolean(activePage?.pageImagePath);
+  const analysisStatus = analysisQueueStatus || analysisRun?.status || "not_started";
+  const activeCitation = focusedCitation?.sourcePage === activePageNumber
+    ? focusedCitation.sourceExcerpt
+    : null;
+  const highlightedRegions = citationRegions(activePage?.textRegions, activeCitation);
 
   function handleSelectPage(pageNumber) {
     setActivePageNumber(pageNumber);
+    setFocusedCitation(null);
+    setEditingOcr(false);
   }
 
   function handlePrevPage() {
@@ -189,6 +306,18 @@ export function App() {
                     <h2>{selectedTender.sourceFileName}</h2>
                   </div>
                   <div className="header-actions">
+                    <button
+                      type="button"
+                      className="analyze-btn"
+                      onClick={analyzeTender}
+                      disabled={analyzing || pages.length === 0 || ["queued", "running"].includes(analysisStatus)}
+                    >
+                      {analyzing || ["queued", "running"].includes(analysisStatus)
+                        ? "AI analysis running…"
+                        : requirements.length
+                          ? "Run analysis again"
+                          : "Extract requirements"}
+                    </button>
                     <span className="page-summary-badge">
                       {pages.length} pages processed ({pages.filter((p) => p.extractionMethod === "ocr").length} OCR)
                     </span>
@@ -204,11 +333,111 @@ export function App() {
                 </div>
 
                 {selectedTender.errorMessage && <p className="error-message">{selectedTender.errorMessage}</p>}
+                {analysisError && <p className="error-message">{analysisError}</p>}
 
                 {pages.length === 0 ? (
                   <p className="empty">Status: {selectedTender.status}. Waiting for extracted pages…</p>
                 ) : (
                   <>
+                    <div className="review-tabs">
+                      <button
+                        type="button"
+                        className={reviewMode === "pages" ? "active" : ""}
+                        onClick={() => setReviewMode("pages")}
+                      >
+                        Page inspection
+                      </button>
+                      <button
+                        type="button"
+                        className={reviewMode === "requirements" ? "active" : ""}
+                        onClick={() => setReviewMode("requirements")}
+                      >
+                        Requirements ({requirements.length})
+                      </button>
+                      <span className={`analysis-status analysis-status-${analysisStatus}`}>
+                        Extractor: {analysisStatus.replaceAll("_", " ")}
+                      </span>
+                    </div>
+
+                    {reviewMode === "requirements" ? (
+                      <div className="requirements-panel">
+                        {analysisRun && (
+                          <div className="analysis-summary">
+                            <span><strong>{analysisRun.requirementsAccepted}</strong> accepted</span>
+                            <span>
+                              <strong>{Math.max(0, analysisRun.requirementsTotal - analysisRun.requirementsAccepted)}</strong> rejected
+                            </span>
+                            <span>{analysisRun.model} · {analysisRun.promptVersion}</span>
+                          </div>
+                        )}
+                        {analysisRun?.warnings?.length > 0 && (
+                          <div className="analysis-warning">
+                            Run note: {analysisRun.warnings.join(" · ")}
+                          </div>
+                        )}
+                        {analysisRun?.errorMessage && (
+                          <div className="error-message">{analysisRun.errorMessage}</div>
+                        )}
+                        {["queued", "running"].includes(analysisStatus) ? (
+                          <div className="empty large">GPT-4.1 is reading each page and validating its citations…</div>
+                        ) : requirements.length === 0 ? (
+                          <div className="empty large">
+                            No requirements extracted yet. Start the AI analysis when the document is ready.
+                          </div>
+                        ) : (
+                          <div className="requirements-table-wrap">
+                            <table className="requirements-table">
+                              <thead>
+                                <tr>
+                                  <th>Severity</th>
+                                  <th>Requirement</th>
+                                  <th>Category</th>
+                                  <th>Source</th>
+                                  <th>Confidence</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {requirements.map((requirement) => (
+                                  <tr key={requirement.id}>
+                                    <td>
+                                      <span className={`severity severity-${requirement.severity}`}>
+                                        {requirement.severity}
+                                      </span>
+                                    </td>
+                                    <td>
+                                      <strong>{requirement.statement}</strong>
+                                      <blockquote>“{requirement.sourceExcerpt}”</blockquote>
+                                      {requirement.reviewNote && <small>{requirement.reviewNote}</small>}
+                                    </td>
+                                    <td>{requirement.category}</td>
+                                    <td>
+                                      <button
+                                        type="button"
+                                        className="page-source-btn"
+                                        onClick={() => {
+                                          const targetPage = pages.find(
+                                            (page) => page.pageNumber === requirement.sourcePage,
+                                          );
+                                          setActivePageNumber(requirement.sourcePage);
+                                          setFocusedCitation(requirement);
+                                          setViewerMode(targetPage?.pageImagePath ? "image" : "pdf");
+                                          setEditingOcr(false);
+                                          setReviewMode("pages");
+                                        }}
+                                      >
+                                        Page {requirement.sourcePage} →
+                                      </button>
+                                    </td>
+                                    <td>{Math.round(requirement.confidence * 100)}%</td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        )}
+                      </div>
+                    ) : (
+                    <>
                     {/* Quick jump navigation chips */}
                     <div className="page-chips-container">
                       <span className="page-chips-label">Quick Jump:</span>
@@ -253,6 +482,18 @@ export function App() {
                             >
                               📋 Copy Text
                             </button>
+                            {activePage?.extractionMethod === "ocr" && (
+                              <button
+                                type="button"
+                                className="copy-btn correction-btn"
+                                onClick={() => {
+                                  setCorrectionText(activePage.text || "");
+                                  setEditingOcr((current) => !current);
+                                }}
+                              >
+                                ✏️ Correct OCR
+                              </button>
+                            )}
                           </div>
                         </div>
 
@@ -288,10 +529,38 @@ export function App() {
                           </div>
                         )}
 
+                        {activeCitation && (
+                          <div className="citation-focus-card">
+                            <strong>Focused source passage</strong>
+                            <span>{activeCitation}</span>
+                          </div>
+                        )}
+
+                        {editingOcr && (
+                          <div className="ocr-correction-editor">
+                            <p>
+                              Correct only what you can verify on the scanned page. The original OCR text is kept in revision history, and saving starts a new AI analysis.
+                            </p>
+                            <textarea
+                              value={correctionText}
+                              onChange={(event) => setCorrectionText(event.target.value)}
+                              rows={16}
+                            />
+                            <div>
+                              <button type="button" onClick={saveOcrCorrection} disabled={savingCorrection}>
+                                {savingCorrection ? "Saving…" : "Save correction and reanalyze"}
+                              </button>
+                              <button type="button" className="secondary-btn" onClick={() => setEditingOcr(false)}>
+                                Cancel
+                              </button>
+                            </div>
+                          </div>
+                        )}
+
                         {/* Full-height readable text display */}
                         <div className="page-text-wrapper">
                           <pre className="page-text-content">
-                            {activePage?.text || "No readable text found for this page."}
+                            <CitationText text={activePage?.text || ""} citation={activeCitation} />
                           </pre>
                         </div>
 
@@ -371,7 +640,7 @@ export function App() {
                           {viewerMode === "pdf" ? (
                             <iframe
                               key={`pdf-${selectedTender.id}-${activePageNumber}`}
-                              src={`/api/tenders/${selectedTender.id}/file#page=${activePageNumber}&view=FitH`}
+                              src={`/api/tenders/${selectedTender.id}/file#page=${activePageNumber}&view=FitH${activeCitation ? `&search=${encodeURIComponent(activeCitation)}` : ""}`}
                               title={`Tender PDF Page ${activePageNumber}`}
                               className="pdf-frame"
                             />
@@ -383,11 +652,28 @@ export function App() {
                                   <span>Confidence: {Math.round(activePage.confidence * 100)}%</span>
                                 )}
                               </div>
-                              <img
-                                src={`/api/tenders/${selectedTender.id}/pages/${activePageNumber}/image`}
-                                alt={`Rendered scan of page ${activePageNumber}`}
-                                className="page-scan-img"
-                              />
+                              <div className="scan-stage">
+                                <img
+                                  src={`/api/tenders/${selectedTender.id}/pages/${activePageNumber}/image`}
+                                  alt={`Rendered scan of page ${activePageNumber}`}
+                                  className="page-scan-img"
+                                />
+                                {highlightedRegions.map((region, index) => {
+                                  const xs = region.polygon.map((point) => point[0]);
+                                  const ys = region.polygon.map((point) => point[1]);
+                                  const left = Math.min(...xs) / region.imageWidth * 100;
+                                  const top = Math.min(...ys) / region.imageHeight * 100;
+                                  const width = (Math.max(...xs) - Math.min(...xs)) / region.imageWidth * 100;
+                                  const height = (Math.max(...ys) - Math.min(...ys)) / region.imageHeight * 100;
+                                  return (
+                                    <span
+                                      key={`${region.text}-${index}`}
+                                      className="scan-citation-highlight"
+                                      style={{ left: `${left}%`, top: `${top}%`, width: `${width}%`, height: `${height}%` }}
+                                    />
+                                  );
+                                })}
+                              </div>
                             </div>
                           ) : (
                             <div className="empty large">
@@ -397,6 +683,8 @@ export function App() {
                         </div>
                       </div>
                     </div>
+                    </>
+                    )}
                   </>
                 )}
               </>

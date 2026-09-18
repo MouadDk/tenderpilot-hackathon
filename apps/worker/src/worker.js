@@ -5,12 +5,21 @@ import { Worker } from "bullmq";
 import IORedis from "ioredis";
 import {
   completeExtractionRun,
+  completeLlmRun,
   createExtractionRun,
+  createLlmRun,
   findTenderById,
   getPool,
+  listTenderPages,
   replaceTenderPages,
+  replaceRequirements,
   updateTenderStatus,
 } from "@tenderpilot/database";
+import {
+  EXTRACTOR_PROMPT_VERSION,
+  createExtractorModelClient,
+  extractTenderRequirements,
+} from "@tenderpilot/agents";
 import {
   DOCUMENT_PROCESSOR_VERSION,
   createOcrPipeline,
@@ -18,6 +27,7 @@ import {
 } from "@tenderpilot/document-processing";
 
 export const EXTRACTION_QUEUE = "tender-extraction";
+export const ANALYSIS_QUEUE = "tender-analysis";
 
 export function startWorker() {
   const redisUrl = process.env.REDIS_URL || "redis://localhost:6379";
@@ -98,10 +108,83 @@ export function startWorker() {
     console.error(`Extraction job ${job?.id ?? "unknown"} failed`, error);
   });
 
+  const analysisWorker = new Worker(
+    ANALYSIS_QUEUE,
+    async (job) => {
+      const { tenderId } = job.data;
+      const [tender, pages] = await Promise.all([
+        findTenderById(tenderId, pool),
+        listTenderPages(tenderId, pool),
+      ]);
+      if (!tender) throw new Error(`Tender ${tenderId} was not found`);
+      if (!pages.length) throw new Error(`Tender ${tenderId} has no extracted pages`);
+
+      const runId = randomUUID();
+      await createLlmRun(
+        {
+          id: runId,
+          tenderId,
+          agent: "extractor",
+          status: "running",
+          model: process.env.AZURE_OPENAI_DEPLOYMENT_NAME || "unconfigured",
+          promptVersion: EXTRACTOR_PROMPT_VERSION,
+          inputPages: pages.map((page) => page.pageNumber),
+        },
+        pool,
+      );
+
+      try {
+        const modelClient = createExtractorModelClient();
+        const result = await extractTenderRequirements({ tenderId, pages, modelClient });
+        await replaceRequirements(tenderId, result.requirements, pool);
+        const status = result.needsReview ? "needs_review" : "completed";
+        await completeLlmRun(
+          runId,
+          {
+            status,
+            rawResponse: result.rawResponses,
+            requirementsTotal: result.requirements.length + result.rejectedCount,
+            requirementsAccepted: result.requirements.length,
+            warnings: result.warnings,
+          },
+          pool,
+        );
+        return {
+          tenderId,
+          status,
+          requirementsAccepted: result.requirements.length,
+          requirementsRejected: result.rejectedCount,
+        };
+      } catch (error) {
+        await completeLlmRun(
+          runId,
+          {
+            status: "failed",
+            requirementsTotal: 0,
+            requirementsAccepted: 0,
+            warnings: [],
+            errorMessage: error.message,
+          },
+          pool,
+        );
+        throw error;
+      }
+    },
+    { connection, concurrency: 1 },
+  );
+
+  analysisWorker.on("completed", (job, result) => {
+    console.log(`Analysis job ${job.id} completed`, result);
+  });
+  analysisWorker.on("failed", (job, error) => {
+    console.error(`Analysis job ${job?.id ?? "unknown"} failed`, error.message);
+  });
+
   return {
     worker,
+    analysisWorker,
     async close() {
-      await worker.close();
+      await Promise.all([worker.close(), analysisWorker.close()]);
       connection.disconnect();
     },
   };

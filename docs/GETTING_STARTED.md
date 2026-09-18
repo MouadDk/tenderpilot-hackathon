@@ -166,9 +166,11 @@ Add health checks and wait for dependencies rather than relying on startup timin
   - 14 team members with qualifications and certifications.
 - [x] REST API endpoints exposed for company knowledge (`GET /company`, `/company/profile`, `/company/documents`, `/company/references`, `/company/team`).
 
-### Milestone 2 — Decision support (Go / No-Go & Compliance Matrix) (Next up)
+### Milestone 2 — Decision support (Go / No-Go & Compliance Matrix) (In progress)
 
-- [ ] Extractor agent: parses tender pages into structured requirements with deterministic citation verification.
+- [x] Extractor agent: parses tender pages with GPT-4.1 into structured requirements, retries invalid citations once, and deterministically verifies every accepted quotation against its source page.
+- [x] Analysis queue, audit runs, PostgreSQL requirement storage, API endpoints, and interactive requirements matrix with source-page navigation.
+- [x] OCR line-coordinate highlighting and audited human correction flow with automatic requirement reanalysis.
 - [ ] Qualifier agent: matches requirements against company evidence, calculates financial & date rules, flags blockers (e.g. expired CNSS attestation).
 - [ ] Go/No-Go decision engine and interactive compliance matrix in UI with 1-click citation navigation.
 

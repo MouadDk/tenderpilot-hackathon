@@ -54,6 +54,16 @@ export const OcrAttemptSchema = z
   })
   .strict();
 
+export const OcrTextRegionSchema = z
+  .object({
+    text: NonEmptyTextSchema,
+    confidence: ConfidenceSchema.optional(),
+    polygon: z.array(z.tuple([z.number(), z.number()])).min(4),
+    imageWidth: z.number().positive(),
+    imageHeight: z.number().positive(),
+  })
+  .strict();
+
 export const TenderPageSchema = z
   .object({
     id: EntityIdSchema,
@@ -68,6 +78,7 @@ export const TenderPageSchema = z
     imageChecksum: z.string().regex(/^[a-fA-F0-9]{64}$/).optional(),
     processorVersion: z.string().trim().min(1).optional(),
     ocrAttempts: z.array(OcrAttemptSchema).default([]),
+    textRegions: z.array(OcrTextRegionSchema).default([]),
     createdAt: IsoDateTimeSchema,
   })
   .strict()
@@ -99,5 +110,6 @@ export const ExtractionRunSchema = z
 /** @typedef {z.infer<typeof TenderSchema>} Tender */
 /** @typedef {z.infer<typeof TenderUploadSchema>} TenderUpload */
 /** @typedef {z.infer<typeof OcrAttemptSchema>} OcrAttempt */
+/** @typedef {z.infer<typeof OcrTextRegionSchema>} OcrTextRegion */
 /** @typedef {z.infer<typeof TenderPageSchema>} TenderPage */
 /** @typedef {z.infer<typeof ExtractionRunSchema>} ExtractionRun */

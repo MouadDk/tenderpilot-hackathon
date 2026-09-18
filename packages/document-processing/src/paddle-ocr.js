@@ -22,6 +22,7 @@ export function createPaddleOcrClient({
         engine: "paddleocr",
         text: result.text,
         confidence: result.confidence,
+        textRegions: result.regions ?? [],
       };
     },
   };

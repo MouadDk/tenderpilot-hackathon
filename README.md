@@ -78,6 +78,7 @@ docs/
 - 📄 **Rapport de cadrage et d'architecture** : [source Markdown](docs/LIVRABLE_COMPREHENSION_METIER.md) · [version PDF](docs/LIVRABLE_COMPREHENSION_METIER.pdf) — problématique, exigences EX-01 à EX-07, architecture agentique, choix techniques, preuves du checkpoint et feuille de route.
 - 🛠️ **[Guide de Démarrage](docs/GETTING_STARTED.md)** : Instructions d'installation, feuille de route des jalons et commandes utiles.
 - 📐 **[Diagrammes d'Architecture et Workflows](docs/WORKFLOW_DIAGRAMS.md)** : Schémas des flux de données, pipeline OCR dual et boucles agentiques LangGraph.
+- 🤖 **[Workflow AI Phase A](docs/AI_PHASE_A_WORKFLOW.md)** : Flux simple de l'extraction des exigences, rôle de chaque composant et responsabilités des cinq agents.
 - 🌿 **[Conventions Git](docs/GIT_WORKFLOW.md)** : Stratégie de branches, préfixes de commit et versionnage.
 
 ## Getting started
@@ -217,7 +218,7 @@ The hackathon dataset and cahier des charges are intentionally excluded from Git
 - [x] Side-by-side synchronized PDF viewer & extracted text mirror inspection
 - [x] Company source data dynamically imported into PostgreSQL (`pnpm db:seed`)
 - [ ] Company documents chunked, embedded, and indexed with pgvector for RAG (Milestone 2)
-- [ ] Structured requirements extraction with verified citations (Milestone 2)
+- [x] GPT-4.1 structured requirements extraction with verified page citations (Milestone 2, Phase A)
 - [ ] Eligibility engine and go/no-go explanation with blocker detection (Milestone 2)
 - [ ] Proposal generation and human review workflow (Milestone 3)
 - [ ] Compliance loop and DOCX export (Milestone 3)

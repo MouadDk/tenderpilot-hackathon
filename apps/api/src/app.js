@@ -4,6 +4,7 @@ import multipart from "@fastify/multipart";
 import healthRoutes from "./routes/health.js";
 import tenderRoutes from "./routes/tenders.js";
 import companyRoutes from "./routes/company.js";
+import analysisRoutes from "./routes/analysis.js";
 
 /**
  * Builds and configures the Fastify application instance.
@@ -15,6 +16,7 @@ export function buildApp(options = {}) {
     healthChecks = { postgres: async () => {}, redis: async () => {}, ocr: async () => {} },
     tenderService = null,
     companyService = null,
+    analysisService = null,
     ...serverOptions
   } = options;
   const app = Fastify({
@@ -35,6 +37,7 @@ export function buildApp(options = {}) {
   app.register(healthRoutes, { checks: healthChecks });
   if (tenderService) app.register(tenderRoutes, { service: tenderService });
   if (companyService) app.register(companyRoutes, { service: companyService });
+  if (analysisService) app.register(analysisRoutes, { service: analysisService });
 
   return app;
 }

@@ -3,7 +3,7 @@ import { startWorker } from "./worker.js";
 
 await migrate();
 const runtime = startWorker();
-console.log("TenderPilot extraction worker is ready");
+console.log("TenderPilot extraction and AI analysis workers are ready");
 
 async function shutdown() {
   await runtime.close();

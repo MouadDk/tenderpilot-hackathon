@@ -4,8 +4,10 @@ import { Queue } from "bullmq";
 import { getPool } from "@tenderpilot/database";
 import { createCompanyService } from "./services/company.js";
 import { createTenderService } from "./services/tenders.js";
+import { createAnalysisService } from "./services/analysis.js";
 
 export const EXTRACTION_QUEUE = "tender-extraction";
+export const ANALYSIS_QUEUE = "tender-analysis";
 
 export function createApiInfrastructure() {
   const pool = getPool();
@@ -20,6 +22,7 @@ export function createApiInfrastructure() {
   const queueRedis = new IORedis(redisUrl, { maxRetriesPerRequest: 1 });
   queueRedis.on("error", () => {});
   const queue = new Queue(EXTRACTION_QUEUE, { connection: queueRedis });
+  const analysisQueue = new Queue(ANALYSIS_QUEUE, { connection: queueRedis });
   const workspaceRoot = fileURLToPath(new URL("../../../", import.meta.url));
   const uploadDirectory = process.env.UPLOAD_DIR || "data/uploads";
   const ocrServiceUrl = process.env.OCR_SERVICE_URL || "http://localhost:8081";
@@ -43,8 +46,10 @@ export function createApiInfrastructure() {
     },
     tenderService: createTenderService({ pool, queue, workspaceRoot, uploadDirectory }),
     companyService: createCompanyService({ pool }),
+    analysisService: createAnalysisService({ pool, queue: analysisQueue }),
     async close() {
       await queue.close();
+      await analysisQueue.close();
       queueRedis.disconnect();
       if (redis.status !== "end") redis.disconnect();
       await pool.end();
