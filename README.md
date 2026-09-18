@@ -104,6 +104,21 @@ cp .env.example .env
 On PowerShell:
 
 ```powershell
+
+- Git
+- Docker Desktop with Docker Compose
+- Node.js 20+ and Corepack
+- A Numeos API base URL and API key
+
+Create your local environment file:
+
+```bash
+cp .env.example .env
+```
+
+On PowerShell:
+
+```powershell
 Copy-Item .env.example .env
 ```
 
@@ -116,7 +131,13 @@ pnpm infra:up
 pnpm infra:status
 ```
 
-Run the current application in three terminals:
+Seed the company knowledge base from the hackathon dataset into PostgreSQL:
+
+```bash
+pnpm db:seed
+```
+
+Run the application in three terminals:
 
 ```powershell
 pnpm dev:api
@@ -188,12 +209,16 @@ The hackathon dataset and cahier des charges are intentionally excluded from Git
 ## Current status
 
 - [x] Challenge and dataset analysed
-- [x] Product scope and architecture documented
-- [x] JavaScript workspace and shared Zod contracts
-- [x] Application monorepo scaffold
-- [x] PDF extraction and dual-engine OCR pipeline
-- [ ] Structured requirements and page citations
-- [ ] Eligibility engine and go/no-go explanation
-- [ ] Proposal generation and human review
-- [ ] Compliance loop and export
-- [ ] Docker-based end-to-end demo
+- [x] Product scope and business deliverable documented (`docs/LIVRABLE_COMPREHENSION_METIER.md`)
+- [x] JavaScript workspace and shared Zod contracts (`@tenderpilot/contracts`)
+- [x] Application monorepo scaffold (`web`, `api`, `worker`, `database`, `document-processing`, `agents`)
+- [x] PDF extraction and dual-engine OCR pipeline (PaddleOCR + Tesseract fallback with quality scoring)
+- [x] All 10 supplied tender PDFs verified end to end (64 pages: 56 native text, 8 OCR)
+- [x] Side-by-side synchronized PDF viewer & extracted text mirror inspection
+- [x] Company source data dynamically imported into PostgreSQL (`pnpm db:seed`)
+- [ ] Company documents chunked, embedded, and indexed with pgvector for RAG (Milestone 2)
+- [ ] Structured requirements extraction with verified citations (Milestone 2)
+- [ ] Eligibility engine and go/no-go explanation with blocker detection (Milestone 2)
+- [ ] Proposal generation and human review workflow (Milestone 3)
+- [ ] Compliance loop and DOCX export (Milestone 3)
+- [ ] Docker-based end-to-end production demo (Milestone 4)

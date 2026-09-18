@@ -95,6 +95,9 @@ importers:
       '@tenderpilot/contracts':
         specifier: workspace:*
         version: link:../contracts
+      '@tenderpilot/document-processing':
+        specifier: workspace:*
+        version: link:../document-processing
       pg:
         specifier: ^8.13.3
         version: 8.23.0

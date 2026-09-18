@@ -1,6 +1,6 @@
 import { createReadStream, createWriteStream } from "node:fs";
 import { mkdir, open, rename, stat, unlink } from "node:fs/promises";
-import { basename, relative, resolve } from "node:path";
+import { basename, isAbsolute, relative, resolve } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { randomUUID } from "node:crypto";
 import { TenderUploadSchema } from "@tenderpilot/contracts";
@@ -42,6 +42,15 @@ function toUploadContract(tender) {
     pageCount: tender.pageCount,
     createdAt: tender.createdAt,
   });
+}
+
+function resolveWorkspacePath(workspaceRoot, storedPath) {
+  const absolutePath = resolve(workspaceRoot, storedPath);
+  const pathFromWorkspace = relative(workspaceRoot, absolutePath);
+  if (pathFromWorkspace.startsWith("..") || isAbsolute(pathFromWorkspace)) {
+    throw new Error("Stored file path is outside the workspace");
+  }
+  return absolutePath;
 }
 
 export function createTenderService({ pool, queue, workspaceRoot, uploadDirectory }) {
@@ -141,8 +150,31 @@ export function createTenderService({ pool, queue, workspaceRoot, uploadDirector
       if (!tender) return null;
       return {
         tender,
-        stream: createReadStream(resolve(workspaceRoot, tender.filePath)),
+        stream: createReadStream(resolveWorkspacePath(workspaceRoot, tender.filePath)),
       };
+    },
+
+    async openPageImage(id, pageNumber) {
+      const tender = await findTenderById(id, pool);
+      if (!tender) return null;
+      const pages = await listTenderPages(id, pool);
+      const page = pages.find((p) => p.pageNumber === Number(pageNumber));
+      if (!page || !page.pageImagePath) return null;
+      let absolutePath;
+      try {
+        absolutePath = resolveWorkspacePath(workspaceRoot, page.pageImagePath);
+      } catch {
+        return null;
+      }
+      try {
+        await stat(absolutePath);
+        return {
+          stream: createReadStream(absolutePath),
+          contentType: "image/png",
+        };
+      } catch {
+        return null;
+      }
     },
   };
 }

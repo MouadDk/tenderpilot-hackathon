@@ -1,3 +1,4 @@
 export * from "./client.js";
 export * from "./migrate.js";
 export * from "./repositories/tenders.js";
+export * from "./repositories/company.js";

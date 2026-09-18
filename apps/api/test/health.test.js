@@ -35,3 +35,16 @@ test("GET /health reports a failed dependency", async (context) => {
   assert.equal(response.statusCode, 503);
   assert.equal(JSON.parse(response.payload).services.postgres, "error");
 });
+
+test("GET /health has safe defaults for local app tests", async (context) => {
+  const app = buildApp({ logger: false });
+  context.after(() => app.close());
+  const response = await app.inject({ method: "GET", url: "/health" });
+  assert.equal(response.statusCode, 200);
+  assert.deepEqual(JSON.parse(response.payload).services, {
+    api: "ok",
+    postgres: "ok",
+    redis: "ok",
+    ocr: "ok",
+  });
+});

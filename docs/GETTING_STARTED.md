@@ -145,7 +145,6 @@ Copy-Item .env.example .env
 pnpm infra:up
 pnpm infra:status
 ```
-
 PostgreSQL includes the `pgvector` extension used for semantic search. Redis stores short-lived queues and job state for background work such as OCR and proposal generation. Their data remains in Docker volumes when the containers stop. Run `pnpm infra:down` to stop them.
 
 PaddleOCR is the primary local OCR engine. Tesseract.js runs inside the worker as a second engine when the primary result fails or does not meet the quality threshold. Both engines are free and run without an external OCR API key.
@@ -154,31 +153,38 @@ Add health checks and wait for dependencies rather than relying on startup timin
 
 ## 10. Suggested milestone plan
 
-### Milestone 1 — Traceable ingestion
+### Milestone 1 — Traceable ingestion & Company Source Data (Complete ✓)
 
-- Monorepo and Docker Compose start successfully.
-- Upload, storage, text extraction, OCR, and page viewer work.
-- Company JSON and CSV data can be imported.
+- [x] Monorepo and Docker Compose start successfully (PostgreSQL 16 with pgvector, Redis 7, local PaddleOCR CPU service).
+- [x] Upload, storage, page-bounded text extraction, hybrid OCR (PaddleOCR + Tesseract fallback), and side-by-side synchronized PDF/text viewer work.
+- [x] All 10 supplied tender PDFs complete ingestion: 56 native-text pages and 8 OCR pages, with every tender in `ready` state.
+- [x] Company data imported from the supplied files under `data/organizer/dataset/` (`pnpm db:seed`):
+  - Company profile (ATLAS DIGITAL SERVICES SARL, ICE: `001987654000073`).
+  - 4 official attestations with dynamic date extraction & expiration detection (CNSS, Fiscale, RC, Assurance RC Pro).
+  - 2 past technical proposals stored as source text; chunking and embedding for RAG are part of Milestone 2.
+  - 24 verified project references.
+  - 14 team members with qualifications and certifications.
+- [x] REST API endpoints exposed for company knowledge (`GET /company`, `/company/profile`, `/company/documents`, `/company/references`, `/company/team`).
 
-### Milestone 2 — Decision support
+### Milestone 2 — Decision support (Go / No-Go & Compliance Matrix) (Next up)
 
-- Extractor produces the compliance matrix.
-- Qualifier links company evidence and generates blockers.
-- Page citations open the correct PDF page.
+- [ ] Extractor agent: parses tender pages into structured requirements with deterministic citation verification.
+- [ ] Qualifier agent: matches requirements against company evidence, calculates financial & date rules, flags blockers (e.g. expired CNSS attestation).
+- [ ] Go/No-Go decision engine and interactive compliance matrix in UI with 1-click citation navigation.
 
 ### Milestone 3 — Proposal workflow
 
-- Writer produces section drafts using real references.
-- Human corrections persist.
-- Compliance returns findings and triggers revisions.
-- DOCX export works.
+- [ ] Writer produces section drafts using real references.
+- [ ] Human corrections persist.
+- [ ] Compliance returns findings and triggers revisions.
+- [ ] DOCX export works.
 
 ### Milestone 4 — Demo hardening
 
-- Scanned, incomplete, and unreadable inputs are handled.
-- Retries, timeouts, caching, and job progress are visible.
-- A clean clone starts with one Docker Compose command.
-- The two-minute demo is rehearsed with one go and one no-go example.
+- [ ] Scanned, incomplete, and unreadable inputs are handled.
+- [ ] Retries, timeouts, caching, and job progress are visible.
+- [ ] A clean clone starts with one Docker Compose command.
+- [ ] The two-minute demo is rehearsed with one go and one no-go example.
 
 ## Daily working habits
 
@@ -190,7 +196,7 @@ Add health checks and wait for dependencies rather than relying on startup timin
 - Keep a short decision log in `docs/decisions/` when architecture changes.
 - Never commit `.env`, keys, uploaded tenders, generated proposals, or production data.
 
-## First tasks to implement
+## Implementation Tasks Status
 
 1. [x] Create the pnpm workspace and shared JavaScript and Zod contracts.
 2. [x] Add Docker Compose with healthy PostgreSQL and Redis services.
@@ -201,6 +207,10 @@ Add health checks and wait for dependencies rather than relying on startup timin
 7. [x] Queue extraction work and persist `ExtractionRun` records.
 8. [x] Extract text page by page and persist `TenderPage` records.
 9. [x] Add PaddleOCR with Tesseract fallback and test both supplied scanned tenders.
-10. [ ] Render the original PDF beside extracted requirements.
+10. [x] Render the original PDF beside extracted requirements with synchronized 1-to-1 mirror inspection.
+11. [x] Dynamically seed company source data from `data/organizer/dataset/` into PostgreSQL (`pnpm db:seed`).
+12. [ ] Build Extractor Agent with deterministic citation validation against page text.
+13. [ ] Build Qualifier Agent with company evidence matching and blocker detection (Go/No-Go).
+14. [ ] Integrate Requirements Compliance Matrix & Go/No-Go banner into the web interface.
 
 Once these tasks work, the project has a stable foundation for the agent graph.

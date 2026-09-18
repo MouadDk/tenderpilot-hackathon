@@ -2,6 +2,7 @@ import { fileURLToPath } from "node:url";
 import IORedis from "ioredis";
 import { Queue } from "bullmq";
 import { getPool } from "@tenderpilot/database";
+import { createCompanyService } from "./services/company.js";
 import { createTenderService } from "./services/tenders.js";
 
 export const EXTRACTION_QUEUE = "tender-extraction";
@@ -41,6 +42,7 @@ export function createApiInfrastructure() {
       },
     },
     tenderService: createTenderService({ pool, queue, workspaceRoot, uploadDirectory }),
+    companyService: createCompanyService({ pool }),
     async close() {
       await queue.close();
       queueRedis.disconnect();

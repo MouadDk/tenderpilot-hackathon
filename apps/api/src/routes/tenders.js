@@ -36,4 +36,17 @@ export default async function tenderRoutes(fastify, options) {
     reply.header("Content-Disposition", `inline; filename="${result.tender.sourceFileName.replaceAll('"', "")}"`);
     return reply.send(result.stream);
   });
+
+  fastify.get("/tenders/:id/pages/:pageNumber/image", async (request, reply) => {
+    if (!validId(request.params.id)) return reply.code(400).send({ error: "Invalid tender ID" });
+    const pageNum = Number.parseInt(request.params.pageNumber, 10);
+    if (Number.isNaN(pageNum) || pageNum < 1) {
+      return reply.code(400).send({ error: "Invalid page number" });
+    }
+    const result = await service.openPageImage(request.params.id, pageNum);
+    if (!result) return reply.code(404).send({ error: "Page image not found" });
+    reply.header("Content-Type", result.contentType);
+    reply.header("Cache-Control", "public, max-age=86400");
+    return reply.send(result.stream);
+  });
 }

@@ -8,6 +8,8 @@ export function App() {
   const [file, setFile] = useState(null);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState("");
+  const [activePageNumber, setActivePageNumber] = useState(1);
+  const [viewerMode, setViewerMode] = useState("pdf"); // "pdf" | "image"
 
   const refresh = useCallback(async () => {
     try {
@@ -41,7 +43,16 @@ export function App() {
     if (!selectedTender) return;
     fetch(`/api/tenders/${selectedTender.id}/pages`)
       .then((response) => response.json())
-      .then((data) => setPages(data.pages ?? []))
+      .then((data) => {
+        const fetchedPages = data.pages ?? [];
+        setPages(fetchedPages);
+        if (fetchedPages.length > 0) {
+          setActivePageNumber((prev) => {
+            const exists = fetchedPages.some((p) => p.pageNumber === prev);
+            return exists ? prev : fetchedPages[0].pageNumber;
+          });
+        }
+      })
       .catch(() => setPages([]));
   }, [selectedTender?.id, selectedTender?.status]);
 
@@ -59,6 +70,7 @@ export function App() {
       const result = await response.json();
       if (!response.ok) throw new Error(result.message || result.error || "Upload failed");
       setSelectedTender(result.tender);
+      setActivePageNumber(1);
       setFile(null);
       form.reset();
       await refresh();
@@ -70,6 +82,24 @@ export function App() {
   }
 
   const serviceState = apiHealth?.services ?? {};
+  const activePage = pages.find((p) => p.pageNumber === activePageNumber) || pages[0] || null;
+  const hasPageImage = Boolean(activePage?.pageImagePath);
+
+  function handleSelectPage(pageNumber) {
+    setActivePageNumber(pageNumber);
+  }
+
+  function handlePrevPage() {
+    if (activePageNumber > 1) {
+      setActivePageNumber(activePageNumber - 1);
+    }
+  }
+
+  function handleNextPage() {
+    if (activePageNumber < pages.length) {
+      setActivePageNumber(activePageNumber + 1);
+    }
+  }
 
   return (
     <div className="container">
@@ -136,7 +166,10 @@ export function App() {
               <button
                 className={`tender-row ${selectedTender?.id === tender.id ? "selected" : ""}`}
                 key={tender.id}
-                onClick={() => setSelectedTender(tender)}
+                onClick={() => {
+                  setSelectedTender(tender);
+                  setActivePageNumber(1);
+                }}
               >
                 <span className="file-name">{tender.sourceFileName}</span>
                 <span className={`status status-${tender.status}`}>{tender.status}</span>
@@ -152,34 +185,219 @@ export function App() {
               <>
                 <div className="section-heading">
                   <div>
-                    <p className="eyebrow">Page review</p>
+                    <p className="eyebrow">Interactive Page Inspection</p>
                     <h2>{selectedTender.sourceFileName}</h2>
                   </div>
-                  <a href={`/api/tenders/${selectedTender.id}/file`} target="_blank" rel="noreferrer">
-                    Open original PDF
-                  </a>
+                  <div className="header-actions">
+                    <span className="page-summary-badge">
+                      {pages.length} pages processed ({pages.filter((p) => p.extractionMethod === "ocr").length} OCR)
+                    </span>
+                    <a
+                      href={`/api/tenders/${selectedTender.id}/file`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="external-link-btn"
+                    >
+                      Open PDF in new tab ↗
+                    </a>
+                  </div>
                 </div>
+
                 {selectedTender.errorMessage && <p className="error-message">{selectedTender.errorMessage}</p>}
+
                 {pages.length === 0 ? (
                   <p className="empty">Status: {selectedTender.status}. Waiting for extracted pages…</p>
                 ) : (
-                  <div className="pages">
-                    {pages.map((page) => (
-                      <article className="page" key={page.id}>
-                        <div className="page-meta">
-                          <strong>Page {page.pageNumber}</strong>
-                          <span>
-                            {page.extractionMethod}
-                            {page.confidence != null ? " · " + Math.round(page.confidence * 100) + "%" : ""}
-                          </span>
+                  <>
+                    {/* Quick jump navigation chips */}
+                    <div className="page-chips-container">
+                      <span className="page-chips-label">Quick Jump:</span>
+                      <div className="page-chips-list">
+                        {pages.map((page) => (
+                          <button
+                            key={`chip-${page.pageNumber}`}
+                            type="button"
+                            className={`page-chip ${page.pageNumber === activePageNumber ? "active" : ""} ${page.extractionMethod === "ocr" ? "chip-ocr" : ""}`}
+                            onClick={() => handleSelectPage(page.pageNumber)}
+                            title={`Jump to Page ${page.pageNumber} (${page.extractionMethod})`}
+                          >
+                            P.{page.pageNumber}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Side-by-side split grid: 1-to-1 Page Comparison */}
+                    <div className="side-by-side-grid">
+                      {/* Left: Focused Extracted Text for the Active Page */}
+                      <div className="pages-pane focused-pane">
+                        <div className="pane-header">
+                          <div className="page-title-group">
+                            <span className="page-number-pill">Page {activePageNumber}</span>
+                            <h3>Extracted Text & Data</h3>
+                          </div>
+                          <div className="pane-header-actions">
+                            <span className={`method-badge method-${activePage?.extractionMethod || "text"}`}>
+                              {(activePage?.extractionMethod || "text").toUpperCase()}
+                              {activePage?.confidence != null ? ` · ${Math.round(activePage.confidence * 100)}%` : ""}
+                            </span>
+                            <button
+                              type="button"
+                              className="copy-btn"
+                              onClick={() => {
+                                if (activePage?.text) {
+                                  navigator.clipboard.writeText(activePage.text);
+                                }
+                              }}
+                              title="Copy extracted text to clipboard"
+                            >
+                              📋 Copy Text
+                            </button>
+                          </div>
                         </div>
-                        {page.warnings.length > 0 && (
-                          <p className="warning">{page.warnings.join(", ")}</p>
+
+                        {/* Metadata pills (Engine, Quality score, Character count) */}
+                        <div className="page-metadata-bar">
+                          <span className="meta-pill">
+                            📄 <strong>{activePage?.text ? activePage.text.length : 0}</strong> characters
+                          </span>
+                          {activePage?.warnings
+                            ?.filter((w) => w.startsWith("OCR_ENGINE:"))
+                            .map((w) => (
+                              <span key={w} className="meta-pill meta-engine">
+                                ⚙️ Engine: {w.replace("OCR_ENGINE:", "")}
+                              </span>
+                            ))}
+                          {activePage?.warnings
+                            ?.filter((w) => w.startsWith("OCR_QUALITY:"))
+                            .map((w) => (
+                              <span key={w} className="meta-pill meta-quality">
+                                ⭐ Quality: {Math.round(Number(w.replace("OCR_QUALITY:", "")) * 100)}%
+                              </span>
+                            ))}
+                        </div>
+
+                        {/* Functional Warnings (excluding technical tags) */}
+                        {activePage?.warnings?.some(
+                          (w) => !w.startsWith("OCR_ENGINE:") && !w.startsWith("OCR_QUALITY:")
+                        ) && (
+                          <div className="page-warning-box">
+                            ⚠️ {activePage.warnings
+                              .filter((w) => !w.startsWith("OCR_ENGINE:") && !w.startsWith("OCR_QUALITY:"))
+                              .join(", ")}
+                          </div>
                         )}
-                        <pre>{page.text || "No embedded text was found."}</pre>
-                      </article>
-                    ))}
-                  </div>
+
+                        {/* Full-height readable text display */}
+                        <div className="page-text-wrapper">
+                          <pre className="page-text-content">
+                            {activePage?.text || "No readable text found for this page."}
+                          </pre>
+                        </div>
+
+                        {/* Page Footer Navigation */}
+                        <div className="pane-footer-nav">
+                          <button
+                            type="button"
+                            className="nav-page-btn"
+                            disabled={activePageNumber <= 1}
+                            onClick={handlePrevPage}
+                          >
+                            ◀ Previous (Page {activePageNumber - 1})
+                          </button>
+                          <span className="page-indicator-text">
+                            Viewing <strong>Page {activePageNumber}</strong> of {pages.length}
+                          </span>
+                          <button
+                            type="button"
+                            className="nav-page-btn"
+                            disabled={activePageNumber >= pages.length}
+                            onClick={handleNextPage}
+                          >
+                            Next (Page {activePageNumber + 1}) ▶
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Right: Embedded Interactive Document Viewer */}
+                      <div className="viewer-pane">
+                        <div className="viewer-toolbar">
+                          <div className="viewer-page-controls">
+                            <button
+                              type="button"
+                              className="nav-page-btn"
+                              disabled={activePageNumber <= 1}
+                              onClick={handlePrevPage}
+                              title="Previous page"
+                            >
+                              ◀
+                            </button>
+                            <span className="viewer-page-counter">
+                              Page <strong>{activePageNumber}</strong> of {pages.length}
+                            </span>
+                            <button
+                              type="button"
+                              className="nav-page-btn"
+                              disabled={activePageNumber >= pages.length}
+                              onClick={handleNextPage}
+                              title="Next page"
+                            >
+                              ▶
+                            </button>
+                          </div>
+
+                          <div className="viewer-mode-controls">
+                            <button
+                              type="button"
+                              className={`mode-toggle-btn ${viewerMode === "pdf" ? "active" : ""}`}
+                              onClick={() => setViewerMode("pdf")}
+                            >
+                              📄 Original PDF
+                            </button>
+                            {hasPageImage && (
+                              <button
+                                type="button"
+                                className={`mode-toggle-btn ${viewerMode === "image" ? "active" : ""}`}
+                                onClick={() => setViewerMode("image")}
+                                title="View OCR rendered scan image"
+                              >
+                                🔍 OCR Scan
+                              </button>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="viewer-viewport">
+                          {viewerMode === "pdf" ? (
+                            <iframe
+                              key={`pdf-${selectedTender.id}-${activePageNumber}`}
+                              src={`/api/tenders/${selectedTender.id}/file#page=${activePageNumber}&view=FitH`}
+                              title={`Tender PDF Page ${activePageNumber}`}
+                              className="pdf-frame"
+                            />
+                          ) : hasPageImage ? (
+                            <div className="page-image-wrapper">
+                              <div className="ocr-info-bar">
+                                <span>High-resolution OCR rendered page {activePageNumber}</span>
+                                {activePage?.confidence != null && (
+                                  <span>Confidence: {Math.round(activePage.confidence * 100)}%</span>
+                                )}
+                              </div>
+                              <img
+                                src={`/api/tenders/${selectedTender.id}/pages/${activePageNumber}/image`}
+                                alt={`Rendered scan of page ${activePageNumber}`}
+                                className="page-scan-img"
+                              />
+                            </div>
+                          ) : (
+                            <div className="empty large">
+                              No OCR scan image for this digital page. Viewing PDF mode recommended.
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  </>
                 )}
               </>
             )}

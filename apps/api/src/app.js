@@ -3,6 +3,7 @@ import cors from "@fastify/cors";
 import multipart from "@fastify/multipart";
 import healthRoutes from "./routes/health.js";
 import tenderRoutes from "./routes/tenders.js";
+import companyRoutes from "./routes/company.js";
 
 /**
  * Builds and configures the Fastify application instance.
@@ -11,8 +12,9 @@ import tenderRoutes from "./routes/tenders.js";
  */
 export function buildApp(options = {}) {
   const {
-    healthChecks = { postgres: async () => {}, redis: async () => {} },
+    healthChecks = { postgres: async () => {}, redis: async () => {}, ocr: async () => {} },
     tenderService = null,
+    companyService = null,
     ...serverOptions
   } = options;
   const app = Fastify({
@@ -32,6 +34,7 @@ export function buildApp(options = {}) {
 
   app.register(healthRoutes, { checks: healthChecks });
   if (tenderService) app.register(tenderRoutes, { service: tenderService });
+  if (companyService) app.register(companyRoutes, { service: companyService });
 
   return app;
 }
