@@ -16,6 +16,9 @@ importers:
       '@fastify/multipart':
         specifier: ^9.0.3
         version: 9.4.0
+      '@tenderpilot/agents':
+        specifier: workspace:*
+        version: link:../../packages/agents
       '@tenderpilot/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
@@ -92,6 +95,9 @@ importers:
       '@tenderpilot/contracts':
         specifier: workspace:*
         version: link:../contracts
+      '@tenderpilot/database':
+        specifier: workspace:*
+        version: link:../database
       openai:
         specifier: ^7.17.0
         version: 7.17.0(zod@3.25.76)

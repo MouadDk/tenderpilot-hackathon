@@ -171,6 +171,7 @@ Add health checks and wait for dependencies rather than relying on startup timin
 - [x] Extractor agent: parses tender pages with GPT-4.1 into structured requirements, retries invalid citations once, and deterministically verifies every accepted quotation against its source page.
 - [x] Analysis queue, audit runs, PostgreSQL requirement storage, API endpoints, and interactive requirements matrix with source-page navigation.
 - [x] OCR line-coordinate highlighting and audited human correction flow with automatic requirement reanalysis.
+- [x] Phase B1 company RAG: 47 attributable chunks indexed with `embedder-small-3` (512 dimensions), pgvector search, lexical boost, content-hash caching, API endpoints, and a search explorer in the web interface.
 - [ ] Qualifier agent: matches requirements against company evidence, calculates financial & date rules, flags blockers (e.g. expired CNSS attestation).
 - [ ] Go/No-Go decision engine and interactive compliance matrix in UI with 1-click citation navigation.
 
@@ -211,7 +212,7 @@ Add health checks and wait for dependencies rather than relying on startup timin
 9. [x] Add PaddleOCR with Tesseract fallback and test both supplied scanned tenders.
 10. [x] Render the original PDF beside extracted requirements with synchronized 1-to-1 mirror inspection.
 11. [x] Dynamically seed company source data from `data/organizer/dataset/` into PostgreSQL (`pnpm db:seed`).
-12. [ ] Build Extractor Agent with deterministic citation validation against page text.
+12. [x] Build Extractor Agent with deterministic citation validation against page text.
 13. [ ] Build Qualifier Agent with company evidence matching and blocker detection (Go/No-Go).
 14. [ ] Integrate Requirements Compliance Matrix & Go/No-Go banner into the web interface.
 

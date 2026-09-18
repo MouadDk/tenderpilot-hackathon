@@ -13,6 +13,7 @@
     "build:web": "pnpm --filter @tenderpilot/web run build",
     "db:migrate": "pnpm --filter @tenderpilot/database run db:migrate",
     "db:seed": "pnpm --filter @tenderpilot/database run db:seed",
+    "rag:index": "pnpm --filter @tenderpilot/agents run knowledge:index",
     "infra:up": "docker compose up -d --wait",
     "infra:down": "docker compose down",
     "infra:logs": "docker compose logs -f postgres redis ocr",

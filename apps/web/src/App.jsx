@@ -59,17 +59,23 @@ export function App() {
   const [editingOcr, setEditingOcr] = useState(false);
   const [correctionText, setCorrectionText] = useState("");
   const [savingCorrection, setSavingCorrection] = useState(false);
+  const [knowledgeStatus, setKnowledgeStatus] = useState(null);
+  const [knowledgeQuery, setKnowledgeQuery] = useState("");
+  const [knowledgeMatches, setKnowledgeMatches] = useState([]);
+  const [knowledgeBusy, setKnowledgeBusy] = useState(false);
 
   const refresh = useCallback(async () => {
     try {
-      const [healthResponse, tendersResponse] = await Promise.all([
+      const [healthResponse, tendersResponse, knowledgeResponse] = await Promise.all([
         fetch("/api/health"),
         fetch("/api/tenders"),
+        fetch("/api/company/knowledge/status"),
       ]);
       const health = await healthResponse.json();
       const tenderData = await tendersResponse.json();
       setApiHealth(health);
       setTenders(tenderData.tenders ?? []);
+      if (knowledgeResponse.ok) setKnowledgeStatus(await knowledgeResponse.json());
 
       if (selectedTender) {
         const updated = (tenderData.tenders ?? []).find(
@@ -191,6 +197,46 @@ export function App() {
     }
   }
 
+  async function indexKnowledge() {
+    setKnowledgeBusy(true);
+    setError("");
+    try {
+      const response = await fetch("/api/company/knowledge/index", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "{}",
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.message || result.error || "Knowledge indexing failed");
+      setKnowledgeStatus(result);
+    } catch (knowledgeError) {
+      setError(knowledgeError.message);
+    } finally {
+      setKnowledgeBusy(false);
+    }
+  }
+
+  async function searchKnowledge(event) {
+    event.preventDefault();
+    if (!knowledgeQuery.trim()) return;
+    setKnowledgeBusy(true);
+    setError("");
+    try {
+      const response = await fetch("/api/company/knowledge/search", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ query: knowledgeQuery, limit: 6 }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.message || result.error || "Knowledge search failed");
+      setKnowledgeMatches(result.matches ?? []);
+    } catch (knowledgeError) {
+      setError(knowledgeError.message);
+    } finally {
+      setKnowledgeBusy(false);
+    }
+  }
+
   const serviceState = apiHealth?.services ?? {};
   const activePage = pages.find((p) => p.pageNumber === activePageNumber) || pages[0] || null;
   const hasPageImage = Boolean(activePage?.pageImagePath);
@@ -267,6 +313,45 @@ export function App() {
             </button>
           </form>
           {error && <p className="error-message">{error}</p>}
+        </section>
+
+        <section className="card knowledge-card">
+          <div className="knowledge-heading">
+            <div>
+              <p className="eyebrow">Company RAG · Phase B1</p>
+              <h2>Search verified company evidence</h2>
+              <p className="muted">
+                {knowledgeStatus?.totalChunks ?? 0} indexed chunks · 512-dimensional pgvector search
+              </p>
+            </div>
+            <button type="button" onClick={indexKnowledge} disabled={knowledgeBusy}>
+              {knowledgeBusy ? "Working…" : "Refresh knowledge index"}
+            </button>
+          </div>
+          <form className="knowledge-search" onSubmit={searchKnowledge}>
+            <input
+              type="search"
+              value={knowledgeQuery}
+              onChange={(event) => setKnowledgeQuery(event.target.value)}
+              placeholder="Example: Which CNSS certificate is valid?"
+            />
+            <button type="submit" disabled={knowledgeBusy || !knowledgeQuery.trim()}>Search evidence</button>
+          </form>
+          {knowledgeMatches.length > 0 && (
+            <div className="knowledge-results">
+              {knowledgeMatches.map((match) => (
+                <article key={match.id}>
+                  <div>
+                    <span className="knowledge-source">{match.sourceType.replaceAll("_", " ")}</span>
+                    <strong>{match.sourceTitle}</strong>
+                    <span>{Math.round(match.similarity * 100)}% match</span>
+                  </div>
+                  <p>{match.content}</p>
+                  <small>Source: {match.sourceId} · chunk {match.chunkIndex + 1}</small>
+                </article>
+              ))}
+            </div>
+          )}
         </section>
 
         <section className="workspace">

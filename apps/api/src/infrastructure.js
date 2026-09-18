@@ -5,6 +5,7 @@ import { getPool } from "@tenderpilot/database";
 import { createCompanyService } from "./services/company.js";
 import { createTenderService } from "./services/tenders.js";
 import { createAnalysisService } from "./services/analysis.js";
+import { createKnowledgeService } from "./services/knowledge.js";
 
 export const EXTRACTION_QUEUE = "tender-extraction";
 export const ANALYSIS_QUEUE = "tender-analysis";
@@ -47,6 +48,7 @@ export function createApiInfrastructure() {
     tenderService: createTenderService({ pool, queue, workspaceRoot, uploadDirectory }),
     companyService: createCompanyService({ pool }),
     analysisService: createAnalysisService({ pool, queue: analysisQueue }),
+    knowledgeService: createKnowledgeService({ pool }),
     async close() {
       await queue.close();
       await analysisQueue.close();

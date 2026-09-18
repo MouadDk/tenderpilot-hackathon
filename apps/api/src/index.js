@@ -16,6 +16,7 @@ const app = buildApp({
   tenderService: infrastructure.tenderService,
   companyService: infrastructure.companyService,
   analysisService: infrastructure.analysisService,
+  knowledgeService: infrastructure.knowledgeService,
 });
 
 app.addHook("onClose", () => infrastructure.close());

@@ -60,7 +60,6 @@ apps/
   web/                 React interface
   api/                 Fastify HTTP API
   worker/              OCR and background jobs
-  worker/              OCR and background jobs
 packages/
   contracts/           Shared Zod schemas and JavaScript contracts
   agents/              Agent nodes, prompts, tools, and graph state
@@ -79,6 +78,7 @@ docs/
 - 🛠️ **[Guide de Démarrage](docs/GETTING_STARTED.md)** : Instructions d'installation, feuille de route des jalons et commandes utiles.
 - 📐 **[Diagrammes d'Architecture et Workflows](docs/WORKFLOW_DIAGRAMS.md)** : Schémas des flux de données, pipeline OCR dual et boucles agentiques LangGraph.
 - 🤖 **[Workflow AI Phase A](docs/AI_PHASE_A_WORKFLOW.md)** : Flux simple de l'extraction des exigences, rôle de chaque composant et responsabilités des cinq agents.
+- 🔎 **[Workflow AI Phase B1](docs/AI_PHASE_B1_RAG_WORKFLOW.md)** : Transformation des données entreprise en preuves recherchables avec embeddings, pgvector, cache et provenance.
 - 🌿 **[Conventions Git](docs/GIT_WORKFLOW.md)** : Stratégie de branches, préfixes de commit et versionnage.
 
 ## Getting started
@@ -90,21 +90,6 @@ Use [`docs/GIT_WORKFLOW.md`](docs/GIT_WORKFLOW.md) for professional branches, co
 Use [`docs/WORKFLOW_DIAGRAMS.md`](docs/WORKFLOW_DIAGRAMS.md) to understand each processing stage and the complete agent workflow.
 
 Prerequisites:
-
-- Git
-- Docker Desktop with Docker Compose
-- Node.js 20+ and Corepack
-- A Numeos API base URL and API key
-
-Create your local environment file:
-
-```bash
-cp .env.example .env
-```
-
-On PowerShell:
-
-```powershell
 
 - Git
 - Docker Desktop with Docker Compose
@@ -136,7 +121,12 @@ Seed the company knowledge base from the hackathon dataset into PostgreSQL:
 
 ```bash
 pnpm db:seed
+pnpm rag:index
 ```
+
+`db:seed` imports the structured source data. `rag:index` creates attributable chunks,
+embeds only new or changed content, and stores the vectors in pgvector. Running it again
+reuses unchanged chunks.
 
 Run the application in three terminals:
 
@@ -217,7 +207,7 @@ The hackathon dataset and cahier des charges are intentionally excluded from Git
 - [x] All 10 supplied tender PDFs verified end to end (64 pages: 56 native text, 8 OCR)
 - [x] Side-by-side synchronized PDF viewer & extracted text mirror inspection
 - [x] Company source data dynamically imported into PostgreSQL (`pnpm db:seed`)
-- [ ] Company documents chunked, embedded, and indexed with pgvector for RAG (Milestone 2)
+- [x] Company profile, documents, references, and team chunked, embedded, and indexed with pgvector for RAG (Milestone 2, Phase B1)
 - [x] GPT-4.1 structured requirements extraction with verified page citations (Milestone 2, Phase A)
 - [ ] Eligibility engine and go/no-go explanation with blocker detection (Milestone 2)
 - [ ] Proposal generation and human review workflow (Milestone 3)

@@ -5,6 +5,7 @@ import healthRoutes from "./routes/health.js";
 import tenderRoutes from "./routes/tenders.js";
 import companyRoutes from "./routes/company.js";
 import analysisRoutes from "./routes/analysis.js";
+import knowledgeRoutes from "./routes/knowledge.js";
 
 /**
  * Builds and configures the Fastify application instance.
@@ -17,6 +18,7 @@ export function buildApp(options = {}) {
     tenderService = null,
     companyService = null,
     analysisService = null,
+    knowledgeService = null,
     ...serverOptions
   } = options;
   const app = Fastify({
@@ -38,6 +40,7 @@ export function buildApp(options = {}) {
   if (tenderService) app.register(tenderRoutes, { service: tenderService });
   if (companyService) app.register(companyRoutes, { service: companyService });
   if (analysisService) app.register(analysisRoutes, { service: analysisService });
+  if (knowledgeService) app.register(knowledgeRoutes, { service: knowledgeService });
 
   return app;
 }

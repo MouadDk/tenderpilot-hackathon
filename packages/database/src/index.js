@@ -3,3 +3,4 @@ export * from "./migrate.js";
 export * from "./repositories/tenders.js";
 export * from "./repositories/company.js";
 export * from "./repositories/analysis.js";
+export * from "./repositories/knowledge.js";
