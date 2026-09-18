@@ -71,6 +71,24 @@ Each requirement is routed to one section in code. Submission documents, revenue
 - No attestation called valid, no ISO 45001 or ISO 22301 claim, no internal identifier, no blanket compliance claim.
 - A human edit on the team section survived a full regeneration (6 generated, 1 protected).
 
+## Review screen
+
+The **Mémoire technique** tab (available once the tender is qualified) shows every section with its status, the requirements it answers, and the evidence it cites.
+
+| Action | Effect |
+| --- | --- |
+| Générer / Régénérer le mémoire | Writes every section. Approved and human-edited sections are kept unchanged. A non-Go tender asks for confirmation first. |
+| Valider | Approves the section. An agent section with validator warnings must be edited first. |
+| Modifier | Opens the editor. Saving stores the previous text in `human_revisions`, marks the section as human-edited, and keeps the optional instruction for the next sections. |
+| Régénérer avec une consigne | Rewrites one section with an instruction; the previous text stays in the history. |
+| Exigences traitées | Opens the cited tender page. |
+| Preuves citées | Shows the company evidence (reference, CV, profile, past proposal). |
+| Télécharger en DOCX | Downloads the proposal. |
+
+## DOCX export
+
+`GET /tenders/:id/proposal/export.docx` produces a Word document built with the `docx` library: title, company, tender, the numbered sections, highlighted `[À COMPLÉTER]` markers, and an appendix of the evidence cited. A draft notice lists the sections not yet approved. Database identifiers, scores, and validator details are never exported; they stay in the application.
+
 ## How to test locally
 
 ```powershell
@@ -78,4 +96,4 @@ pnpm dev:api
 pnpm dev:worker
 ```
 
-Qualify a tender until it is Go, then call `POST /tenders/:id/proposal` and read the result with `GET /tenders/:id/proposal`. The review screen and DOCX export are the next steps.
+Qualify a tender until it is Go, open the **Mémoire technique** tab, and click **Générer le mémoire technique**.
