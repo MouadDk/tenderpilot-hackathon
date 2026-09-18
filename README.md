@@ -75,7 +75,7 @@ docs/
 
 ## Documentation & Livrables
 
-- 📄 **[Livrable de Compréhension Métier](docs/LIVRABLE_COMPREHENSION_METIER.md)** : Le problème des PME marocaines face aux appels d'offres, l'analyse des personas, et le périmètre complet (In-Scope, Out-of-Scope, règles de fiabilité).
+- 📄 **Rapport de cadrage et d'architecture** : [source Markdown](docs/LIVRABLE_COMPREHENSION_METIER.md) · [version PDF](docs/LIVRABLE_COMPREHENSION_METIER.pdf) — problématique, exigences EX-01 à EX-07, architecture agentique, choix techniques, preuves du checkpoint et feuille de route.
 - 🛠️ **[Guide de Démarrage](docs/GETTING_STARTED.md)** : Instructions d'installation, feuille de route des jalons et commandes utiles.
 - 📐 **[Diagrammes d'Architecture et Workflows](docs/WORKFLOW_DIAGRAMS.md)** : Schémas des flux de données, pipeline OCR dual et boucles agentiques LangGraph.
 - 🌿 **[Conventions Git](docs/GIT_WORKFLOW.md)** : Stratégie de branches, préfixes de commit et versionnage.
