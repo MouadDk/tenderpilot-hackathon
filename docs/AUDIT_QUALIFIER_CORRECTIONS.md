@@ -24,6 +24,21 @@ This audit verifies three reported decision defects in Phase B2: declarations on
 
 `go` means the opportunity is eligible to pursue. It does not mean the submission package is finished; the readiness score and action list show the remaining work.
 
+## Second correction: alignment with the organizer dataset
+
+After the first correction, all ten tenders were `no_go`, while the organizer README states 6 Go / 4 No-Go.
+
+| Finding | Previous effect | Correction | Verification |
+| --- | --- | --- | --- |
+| Attestation dates decided eligibility | The CNSS (24/01–24/04) and tax (18/05–18/08) windows never overlap, so every tender failed: 16 of 19 blockers | Attestations, the administrative dossier, and the liability insurance are submission documents; an expired or future-issued piece is a renewal action | Unit test: expired CNSS gives `go` with one action item |
+| Nature taken from the Extractor's category | ISO 22301 (AO-002) was filed as `technical`, so its failure was hidden | Participation conditions (revenue, headcount, held certification, reference count) are recognized from their wording | Unit test: a `technical`/`mandatory` ISO 22301 requirement still gives `no_go` |
+| Plural "attestations de bonne exécution" ignored | AO-001 counted 4 education references instead of 2 | The filter accepts singular and plural; the sector is matched on the reference's declared sector only | Unit test with an uncertified and a misleading client-name reference |
+| Profile certifications held as `needs_review` | Go tenders could only reach "needs review" | A certification declared in the official profile is `satisfied`, with an "attach the certificate" action | Unit test on ISO 9001:2015 |
+| Severity varied between runs | The same project-manager sentence was `eliminatory` in 3 tenders and `mandatory` in 5 | Participation conditions are always eliminatory; CPS staffing is a scored risk ("Équipe proposée" in the grid) | Unit tests for both rules |
+| Scoring-grid threshold ignored | "Note technique < 60/85 éliminatoire" was not surfaced | Reported as a `scored_technical` risk with the parsed values | Unit test parses 60/85 from French words |
+
+Real re-qualification of the ten tenders: 6 Go (003, 004, 005, 006, 007, 009) and 4 No-Go (001 references, 002 ISO 22301, 008 and 010 ISO 45001).
+
 ## Legal reference used
 
 The declaration handling was checked against Morocco's official public-procurement forms in [Bulletin officiel no. 7222](https://www.sgg.gov.ma/BO/FR/2873/2023/BO_7222_fr.pdf), which present the declaration on honour as a bidder-completed, dated, and signed submission document.

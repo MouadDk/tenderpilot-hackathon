@@ -8,7 +8,12 @@ import {
 } from "@tenderpilot/database";
 import { searchCompanyKnowledge } from "./company-rag.js";
 import { createEmbeddingClient, createQualifierModelClient } from "./model-clients.js";
-import { classifyRequirementNature, evaluateDeterministicRequirement, findSubmissionDate } from "./qualification-rules.js";
+import {
+  classifyRequirementNature,
+  evaluateDeterministicRequirement,
+  findSubmissionDate,
+  isParticipationCondition,
+} from "./qualification-rules.js";
 import { QUALIFIER_PROMPT_VERSION } from "./qualifier-prompt.js";
 
 const semanticCategories = new Set(["technical", "reference", "team", "other"]);
@@ -45,15 +50,19 @@ function reviewOnlyMatch(requirement, requirementNature) {
 
 export function buildQualification(tenderId, matches, requirements, submissionDate) {
   const byId = new Map(requirements.map((item) => [item.id, item]));
+  // Participation conditions reject the offer by definition, so their weight never
+  // depends on the severity the Extractor chose for that run.
+  const severityOf = (item) => {
+    const requirement = byId.get(item.requirementId);
+    return isParticipationCondition(requirement) ? "eliminatory" : requirement?.severity;
+  };
+  const isEliminatoryEligibility = (item) =>
+    item.requirementNature === "eligibility" && severityOf(item) === "eliminatory";
   const blockers = matches
-    .filter((item) => item.requirementNature === "eligibility"
-      && item.status === "not_satisfied"
-      && byId.get(item.requirementId)?.severity === "eliminatory")
+    .filter((item) => isEliminatoryEligibility(item) && item.status === "not_satisfied")
     .map((item) => item.requirementId);
   const uncertainEligibility = matches.filter((item) =>
-    item.requirementNature === "eligibility"
-      && byId.get(item.requirementId)?.severity === "eliminatory"
-      && ["unknown", "needs_review"].includes(item.status),
+    isEliminatoryEligibility(item) && ["unknown", "needs_review"].includes(item.status),
   );
   const unresolvedMandatory = matches.filter((item) =>
     byId.get(item.requirementId)?.severity === "mandatory"
@@ -65,9 +74,7 @@ export function buildQualification(tenderId, matches, requirements, submissionDa
       requirementId: item.requirementId,
       nature: item.requirementNature,
       message: item.reason,
-      blocking: item.requirementNature === "eligibility"
-        && byId.get(item.requirementId)?.severity === "eliminatory"
-        && item.status !== "satisfied",
+      blocking: isEliminatoryEligibility(item) && item.status !== "satisfied",
     }));
   const eligibilityMatches = matches.filter((item) => item.requirementNature === "eligibility");
   const weights = { eliminatory: 3, mandatory: 2, optional: 0.5 };
@@ -76,7 +83,7 @@ export function buildQualification(tenderId, matches, requirements, submissionDa
     let earned = 0;
     let possible = 0;
     for (const item of items) {
-      const weight = weights[byId.get(item.requirementId)?.severity] ?? 1;
+      const weight = weights[severityOf(item)] ?? 1;
       possible += weight;
       const value = includeActions && item.actionRequired
         ? Math.min(values[item.status], 0.5)

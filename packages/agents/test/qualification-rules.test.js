@@ -57,18 +57,112 @@ test("revenue threshold is calculated from structured company figures", () => {
   assert.equal(result.matchedValue.averageAnnualRevenueHtMad, 14_000_000);
 });
 
-test("expired CNSS evidence becomes an eliminatory blocker", () => {
+test("an expired CNSS attestation is a renewal action, not an eligibility blocker", () => {
   const req = requirement({ statement: "Produire une attestation CNSS en cours de validité." });
   const evidence = evaluateDeterministicRequirement(req, company, { submissionDate: "2026-05-01" });
   assert.equal(evidence.status, "not_satisfied");
+  assert.match(evidence.reason, /renouveler/);
+  const requirementNature = classifyRequirementNature(req);
+  assert.equal(requirementNature, "submission_document");
+  assert.equal(classifyRequirementNature(requirement({
+    statement: "Le titulaire justifie d'une police d'assurance couvrant sa responsabilité civile professionnelle.",
+    category: "contractual",
+  })), "submission_document");
   const qualification = buildQualification(tenderId, [{
     ...evidence,
     id: randomUUID(),
-    requirementNature: "eligibility",
-    actionRequired: false,
+    requirementNature,
+    actionRequired: true,
   }], [req], "2026-05-01");
+  assert.equal(qualification.decision, "go");
+  assert.deepEqual(qualification.blockerRequirementIds, []);
+  assert.equal(qualification.actionItems.length, 1);
+});
+
+test("a missing certification is an eligibility blocker even when the Extractor filed it as technical", () => {
+  const req = requirement({
+    statement: "Être titulaire de la certification ISO 22301:2019 et en justifier par la production du certificat en cours de validité.",
+    category: "technical",
+    severity: "mandatory",
+  });
+  const evidence = evaluateDeterministicRequirement(req, company, { submissionDate: "2026-03-12" });
+  assert.equal(evidence.status, "not_satisfied");
+  const requirementNature = classifyRequirementNature(req);
+  assert.equal(requirementNature, "eligibility");
+  const qualification = buildQualification(tenderId, [{
+    ...evidence, id: randomUUID(), requirementNature, actionRequired: false,
+  }], [req], "2026-03-12");
   assert.equal(qualification.decision, "no_go");
   assert.deepEqual(qualification.blockerRequirementIds, [req.id]);
+});
+
+test("a certification declared in the company profile is held, with an attach action", () => {
+  const req = requirement({ statement: "Être titulaire de la certification ISO 9001:2015 et en justifier par la production du certificat en cours de validité." });
+  const evidence = evaluateDeterministicRequirement(req, company, { submissionDate: "2026-03-12" });
+  assert.equal(evidence.status, "satisfied");
+  assert.equal(evidence.sources[0].field, "certifications");
+  assert.equal(evidence.matchedValue.submissionActions.length, 1);
+});
+
+test("plural completion-certificate wording excludes references without a certificate", () => {
+  const req = requirement({
+    statement: "Justifier d'au moins 2 références de prestations similaires dans le secteur éducation, exécutées au cours des cinq dernières années et appuyées par des attestations de bonne exécution.",
+    category: "reference",
+  });
+  const withUncertified = {
+    ...company,
+    references: [
+      ...company.references,
+      { id: "REF-3", title: "École C", sector: "éducation", description: "", keywords: [], startYear: 2024, hasCompletionCertificate: false },
+      { id: "REF-4", title: "Ministère de l'Éducation", sector: "énergie", description: "", keywords: [], startYear: 2024, hasCompletionCertificate: true },
+    ],
+  };
+  const result = evaluateDeterministicRequirement(req, withUncertified, { submissionDate: "2026-03-12" });
+  assert.equal(result.matchedValue.count, 2);
+  assert.deepEqual(result.sources.map((item) => item.id), ["REF-1", "REF-2"]);
+});
+
+test("a participation condition stays eliminatory when the Extractor marked it mandatory", () => {
+  const req = requirement({
+    statement: "Justifier d'au moins 3 références de prestations similaires dans le secteur éducation.",
+    category: "reference",
+    severity: "mandatory",
+  });
+  const evidence = evaluateDeterministicRequirement(req, company, { submissionDate: "2026-03-12" });
+  const qualification = buildQualification(tenderId, [{
+    ...evidence, id: randomUUID(), requirementNature: classifyRequirementNature(req), actionRequired: false,
+  }], [req], "2026-03-12");
+  assert.equal(qualification.decision, "no_go");
+});
+
+test("project manager experience is a scored staffing risk, not an eligibility blocker", () => {
+  const req = requirement({
+    statement: "Affecter un chef de projet justifiant d'au moins 13 années d'expérience en conduite de projets comparables.",
+    category: "team",
+    severity: "eliminatory",
+  });
+  const staffedCompany = { ...company, team: [{ id: "CV-01", role: "Chef de projet", yearsExperience: 12 }] };
+  const evidence = evaluateDeterministicRequirement(req, staffedCompany, { submissionDate: "2026-03-12" });
+  assert.equal(evidence.status, "not_satisfied");
+  const requirementNature = classifyRequirementNature(req);
+  assert.equal(requirementNature, "scored_technical");
+  const qualification = buildQualification(tenderId, [{
+    ...evidence, id: randomUUID(), requirementNature, actionRequired: true,
+  }], [req], "2026-03-12");
+  assert.equal(qualification.decision, "go");
+  assert.equal(qualification.actionItems.length, 1);
+});
+
+test("the technical score threshold is reported as a risk with its parsed values", () => {
+  const req = requirement({
+    statement: "Une note technique inférieure à soixante points sur les quatre-vingt-cinq points techniques est éliminatoire.",
+    category: "technical",
+  });
+  const evidence = evaluateDeterministicRequirement(req, company, {});
+  assert.equal(evidence.status, "needs_review");
+  assert.equal(evidence.matchedValue.minimumTechnicalScore, 60);
+  assert.equal(evidence.matchedValue.maximumTechnicalScore, 85);
+  assert.equal(classifyRequirementNature(req), "scored_technical");
 });
 
 test("reference count filters sector, recency, and completion certificates", () => {
@@ -121,7 +215,7 @@ test("a valid composite dossier passes eligibility while keeping the declaration
     ],
   };
   const result = evaluateDeterministicRequirement(req, completeCompany, { submissionDate: "2026-03-12" });
-  assert.equal(classifyRequirementNature(req), "eligibility");
+  assert.equal(classifyRequirementNature(req), "submission_document");
   assert.equal(result.status, "satisfied");
   assert.deepEqual(result.matchedValue.submissionActions, ["générer et signer la déclaration sur l'honneur"]);
 });

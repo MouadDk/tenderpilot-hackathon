@@ -66,8 +66,13 @@ The focused tests cover:
 
 - tender deadline extraction;
 - three-year revenue average against a MAD threshold;
-- expired CNSS evidence forcing an eliminatory blocker;
-- reference counts filtered by sector, recency, and completion certificate;
+- expired attestations becoming renewal actions instead of eligibility blockers;
+- a missing certification blocking even when the Extractor filed it as `technical`;
+- profile-declared certifications accepted with an "attach certificate" action;
+- reference counts filtered by sector, recency, and completion certificate (singular or plural wording);
+- participation conditions staying eliminatory whatever severity the Extractor chose;
+- project-manager experience reported as a scored staffing risk;
+- the scoring-grid threshold (for example 60/85) reported as a risk;
 - composite administrative dossiers requiring every listed document;
 - absent named certifications;
 - qualification queue and result API contracts.
@@ -93,16 +98,31 @@ Then open `http://localhost:5173`:
 6. Confirm every row has a status, nature, reason, confidence, action badge when needed, and company source IDs when evidence exists.
 7. Click **Tender page N** and verify the original cited passage opens.
 
-### Known trap test
+### Dataset check: 6 Go / 4 No-Go
 
-Use `AO-2026-004.pdf`. Its deadline is `2026-11-10`, while the company CNSS certificate expires on `2026-04-24` and its tax certificate expires on `2026-08-18`.
+The organizer dataset states that 6 of the 10 tenders are Go and 4 are No-Go. Re-qualifying all ten tenders gives exactly that split, and every No-Go cites the right participation condition:
+
+| Tender | Decision | Blocker |
+| --- | --- | --- |
+| AO-2026-001 | No-Go | 4 education references with completion certificates required; the company has 2 (REF-02, REF-14) |
+| AO-2026-002 | No-Go | ISO 22301:2019 not held |
+| AO-2026-008 | No-Go | ISO 45001:2018 not held |
+| AO-2026-010 | No-Go | ISO 45001:2018 not held |
+| AO-2026-003, 004, 005, 006, 007, 009 | Go | none |
+
+No tender identifier is hard-coded; the split comes only from the generic rules.
+
+### Known trap test: expired attestations
+
+Use `AO-2026-004.pdf`. Its deadline is `2026-11-10`, while the company CNSS attestation expires on `2026-04-24` and its tax attestation on `2026-08-18`.
 
 Expected result:
 
-- decision: `NO_GO`;
-- CNSS: `not_satisfied`, with `DOC-ATTESTATION-CNSS`;
-- tax certificate: `not_satisfied`, with `DOC-ATTESTATION-FISCALE`;
-- the reasons must show the document expiry date and tender deadline;
-- both eliminatory requirement IDs must appear among the blockers.
+- decision: `GO`, because the company meets every participation condition;
+- CNSS and tax attestations: `not_satisfied` submission documents, each with a "renouveler la pièce avant le dépôt" action;
+- the reasons show the document dates and the tender deadline;
+- the readiness score stays below 100 until the attestations are renewed.
 
-Do not assert an exact overall score for future datasets because the score changes when requirements or company evidence change. Assert the blocker statuses and cited values instead.
+The four supplied attestations are each valid for three months, and the CNSS (24/01–24/04/2026) and tax (18/05–18/08/2026) windows never overlap. Treating their dates as eligibility blockers would make every tender No-Go, so their freshness is a dossier-readiness action checked again by Compliance.
+
+Do not assert an exact overall score for future datasets because the score changes when requirements or company evidence change. Assert the decision, blocker statuses, and cited values instead.

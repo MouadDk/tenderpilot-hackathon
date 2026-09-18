@@ -22,12 +22,33 @@ function match(id, status, sources, reason, confidence, matchedValue) {
   return { requirementId: id, status, sources, reason, confidence, matchedValue };
 }
 
+const REVENUE_PATTERN = /(chiffre d affaires|revenu annuel)/;
+const HEADCOUNT_PATTERN = /effectif.*(?:au moins|minim(?:um|al)(?:e)?(?: de)?)\s+\d+\s+(?:personnes|employes)/;
+const REFERENCE_COUNT_PATTERN = /(?:au moins|minim(?:um|al)(?:e)?(?: de)?)\s+\d+\s+references?/;
+const CERTIFICATION_PATTERN = /titulaire (?:de la|d une) certification|certification\s+(?:iso\s*\d{4,5}|qualiopi)/;
+const ADMINISTRATIVE_DOCUMENT_PATTERN = /(attestation (?:de la )?(?:cnss|caisse nationale de securite sociale)|attestation fiscale|registre de commerce|declaration sur l honneur|dossier administratif|police d assurance|assurance .*responsabilite civile)/;
+
+/**
+ * Participation conditions of the règlement (revenue, headcount, held certifications,
+ * reference counts) are recognized from their wording, independently of the category
+ * or severity chosen by the Extractor, so the Go / No-Go decision stays stable between runs.
+ */
+export function isParticipationCondition(requirement) {
+  const text = normalize(requirement?.statement);
+  if (REVENUE_PATTERN.test(text) && /\d/.test(text)) return true;
+  return HEADCOUNT_PATTERN.test(text)
+    || CERTIFICATION_PATTERN.test(text)
+    || REFERENCE_COUNT_PATTERN.test(text);
+}
+
 export function classifyRequirementNature(requirement) {
   const text = normalize(requirement.statement);
-  if (/declaration sur l honneur/.test(text)
-    && !/(cnss|attestation fiscale|registre de commerce|responsabilite civile)/.test(text)) {
-    return "submission_document";
-  }
+  if (isParticipationCondition(requirement)) return "eligibility";
+  // Attestations are renewable submission documents: their validity on the deadline
+  // is a dossier-readiness action checked by Compliance, not a capability gap.
+  if (ADMINISTRATIVE_DOCUMENT_PATTERN.test(text)) return "submission_document";
+  // Staffing is an execution commitment of the CPS, scored under "Équipe proposée".
+  if (requirement.category === "team") return "scored_technical";
   if (requirement.category === "contractual") return "contract_commitment";
   if (requirement.category === "schedule") {
     return /(plis|depot|au plus tard|date limite)/.test(text) ? "submission_document" : "contract_commitment";
@@ -41,7 +62,7 @@ export function classifyRequirementNature(requirement) {
   if (requirement.category === "administrative") {
     return "eligibility";
   }
-  if (["reference", "team"].includes(requirement.category)) return "eligibility";
+  if (requirement.category === "reference") return "eligibility";
   if (requirement.category === "technical") {
     if (/(note technique|sera valorisee|points techniques)/.test(text)) return "scored_technical";
     if (/(dossier technique|presenter la liste|doit fournir les livrables)/.test(text)) return "submission_document";
@@ -133,13 +154,13 @@ function evaluateDocumentDates(document, submissionDate, { requireValidity = fal
   if (document.issuedAt && document.issuedAt > submissionDate) {
     return {
       status: "not_satisfied",
-      reason: `${document.title} a été délivrée le ${document.issuedAt}, après la date limite ${submissionDate}.`,
+      reason: `${document.title} a été délivrée le ${document.issuedAt}, après la date limite ${submissionDate}. Action: produire une pièce valide à la date de dépôt.`,
     };
   }
   if (document.expiresAt && document.expiresAt < submissionDate) {
     return {
       status: "not_satisfied",
-      reason: `${document.title} expire le ${document.expiresAt}, avant la date limite ${submissionDate}.`,
+      reason: `${document.title} expire le ${document.expiresAt}, avant la date limite ${submissionDate}. Action: renouveler la pièce avant le dépôt.`,
     };
   }
   if ((requireValidity || requireRecent) && !document.issuedAt) {
@@ -154,7 +175,7 @@ function evaluateDocumentDates(document, submissionDate, { requireValidity = fal
     if (issued.toISOString().slice(0, 10) < submissionDate) {
       return {
         status: "not_satisfied",
-        reason: `${document.title}, délivrée le ${document.issuedAt}, a plus de trois mois à la date limite ${submissionDate}.`,
+        reason: `${document.title}, délivrée le ${document.issuedAt}, a plus de trois mois à la date limite ${submissionDate}. Action: renouveler la pièce avant le dépôt.`,
       };
     }
   }
@@ -247,7 +268,7 @@ function evaluateDocument(requirement, documents, submissionDate) {
 function evaluateCertification(requirement, profile, documents, submissionDate) {
   const text = normalize(requirement.statement);
   const iso = text.match(/iso\s*(\d{4,5})(?::(\d{4}))?/);
-  const generic = text.match(/certification\s+([a-z0-9-]+)/);
+  const generic = text.match(/certification\s+(?:(?:de|des|du|la|le|l|d)\s+)*([a-z0-9-]{3,})/);
   if (!iso && !generic) return null;
   const requested = iso ? `iso ${iso[1]}${iso[2] ? `:${iso[2]}` : ""}` : generic[1];
   const profileCert = (profile?.certifications ?? []).find((item) => normalize(item).includes(normalize(requested)));
@@ -263,8 +284,15 @@ function evaluateCertification(requirement, profile, documents, submissionDate) 
       return match(requirement.id, dateResult.status, sources, dateResult.reason, dateResult.status === "needs_review" ? 0.86 : 0.99);
     }
   }
-  if (/valid/.test(text) && !document) {
-    return match(requirement.id, "needs_review", sources, `${requested.toUpperCase()} est déclarée dans le profil, mais le certificat daté n'est pas disponible pour vérifier sa validité.`, 0.92);
+  if (!document) {
+    return match(
+      requirement.id,
+      "satisfied",
+      sources,
+      `${requested.toUpperCase()} est déclarée dans le profil officiel de l'entreprise. Action: joindre le certificat en cours de validité au dossier.`,
+      0.9,
+      { certification: requested, submissionActions: [`joindre le certificat ${requested.toUpperCase()} en cours de validité`] },
+    );
   }
   return match(requirement.id, "satisfied", sources, `${requested.toUpperCase()} est présente dans les sources entreprise.`, 0.97);
 }
@@ -275,16 +303,18 @@ function evaluateReferences(requirement, references, submissionDate) {
   const countFound = text.match(/(?:au moins|minim(?:um|al)(?:e)?(?: de)?)\s+(\d+)\s+references?/);
   if (!countFound) return null;
   const minimum = Number(countFound[1]);
-  const sectorFound = text.match(/secteur\s+([a-z-]+)/);
+  const sectorFound = text.match(/secteur\s+(?:(?:de|des|du|la|le|l|d)\s+)*([a-z-]{3,})/);
   const sector = sectorFound?.[1];
   const yearsFound = text.match(/(?:cinq|5|trois|3)\s+dernieres annees/);
   const windowYears = yearsFound ? (/cinq|5/.test(yearsFound[0]) ? 5 : 3) : null;
   const deadlineYear = Number((submissionDate ?? new Date().toISOString()).slice(0, 4));
+  const requiresCompletionCertificate = /attestations? de bonne execution/.test(text);
   const eligible = references.filter((reference) => {
-    const searchable = normalize(`${reference.sector} ${reference.title} ${reference.description} ${(reference.keywords ?? []).join(" ")}`);
-    if (sector && !searchable.includes(sector)) return false;
+    // The company's declared sector is authoritative; client names and titles are not.
+    const referenceSector = normalize(`${reference.sector} ${(reference.keywords ?? []).join(" ")}`);
+    if (sector && !referenceSector.includes(sector)) return false;
     if (windowYears && reference.startYear < deadlineYear - windowYears) return false;
-    if (/attestation de bonne execution/.test(text) && !reference.hasCompletionCertificate) return false;
+    if (requiresCompletionCertificate && !reference.hasCompletionCertificate) return false;
     return true;
   });
   const satisfied = eligible.length >= minimum;
@@ -292,9 +322,9 @@ function evaluateReferences(requirement, references, submissionDate) {
     requirement.id,
     satisfied ? "satisfied" : "not_satisfied",
     eligible.map((item) => source("reference_project", item)),
-    `${eligible.length} référence(s) vérifiable(s) correspondent aux filtres calculés; minimum exigé: ${minimum}${sector ? `; secteur: ${sector}` : ""}.`,
+    `${eligible.length} référence(s) vérifiable(s) correspondent aux filtres calculés; minimum exigé: ${minimum}${sector ? `; secteur: ${sector}` : ""}${requiresCompletionCertificate ? "; attestation de bonne exécution exigée" : ""}.`,
     0.97,
-    { count: eligible.length, minimum, sector, windowYears },
+    { count: eligible.length, minimum, sector, windowYears, requiresCompletionCertificate },
   );
 }
 
@@ -305,7 +335,7 @@ function roleTokens(role) {
 function evaluateTeam(requirement, team) {
   const text = normalize(requirement.statement);
   if (requirement.category !== "team") return null;
-  const yearsFound = text.match(/(?:au moins\s+)?(\d+)\s+annees?\s+d experience/);
+  const yearsFound = text.match(/(?:au moins\s+)?(\d+)\s+(?:annees?|ans)\s+d experience/);
   const years = yearsFound ? Number(yearsFound[1]) : null;
   const knownRoles = ["chef de projet", "architecte technique", "ingenieur qualite", "ingenieur de developpement", "consultant", "expert"];
   const requestedRole = knownRoles.find((role) => text.includes(role));
@@ -327,10 +357,48 @@ function evaluateTeam(requirement, team) {
   );
 }
 
+const FRENCH_NUMBERS = {
+  quarante: 40, "quarante-cinq": 45, cinquante: 50, "cinquante-cinq": 55, soixante: 60,
+  "soixante-cinq": 65, "soixante-dix": 70, "soixante-quinze": 75, "quatre-vingt": 80,
+  "quatre-vingts": 80, "quatre-vingt-cinq": 85, cent: 100,
+};
+
+function readScore(raw) {
+  const words = raw?.trim();
+  if (!words) return null;
+  if (/^\d+$/.test(words)) return Number(words);
+  return FRENCH_NUMBERS[words.replace(/\s+/g, "-")] ?? null;
+}
+
+/**
+ * The scoring grid's eliminatory threshold depends on the quality of the future technical
+ * proposal, so it is reported as a risk for the Writer and Compliance agents, never as
+ * a company capability gap.
+ */
+function evaluateTechnicalScoreThreshold(requirement) {
+  const text = normalize(requirement.statement);
+  if (!/note technique/.test(text) || !/(inferieure?|minimum|minimale|au moins)/.test(text)) return null;
+  const found = text.match(/(?:inferieure? a|minim(?:um|ale) de|au moins)\s+([a-z0-9 ]+?)\s+points?(?:\s+sur\s+(?:les\s+)?([a-z0-9 ]+?)\s+points)?/);
+  const minimumScore = readScore(found?.[1]);
+  const maximumScore = readScore(found?.[2]);
+  const threshold = minimumScore
+    ? `${minimumScore}${maximumScore ? `/${maximumScore}` : ""} points`
+    : "le seuil indiqué";
+  return match(
+    requirement.id,
+    "needs_review",
+    [],
+    `Seuil éliminatoire de la note technique: ${threshold}. Il dépend de la qualité du mémoire technique, de l'équipe et des références présentées; risque à maîtriser par le Writer et la Compliance.`,
+    0.95,
+    { minimumTechnicalScore: minimumScore, maximumTechnicalScore: maximumScore, risk: "technical_score_threshold" },
+  );
+}
+
 export function evaluateDeterministicRequirement(requirement, company, context = {}) {
   return evaluateRevenue(requirement, company.profile)
     ?? evaluateEmployees(requirement, company.profile)
     ?? evaluateCertification(requirement, company.profile, company.documents, context.submissionDate)
+    ?? evaluateTechnicalScoreThreshold(requirement)
     ?? evaluateDocument(requirement, company.documents, context.submissionDate)
     ?? evaluateReferences(requirement, company.references, context.submissionDate)
     ?? evaluateTeam(requirement, company.team);
