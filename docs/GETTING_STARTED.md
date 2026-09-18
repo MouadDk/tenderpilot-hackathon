@@ -12,7 +12,7 @@ Create a JavaScript workspace and define shared Zod schemas before writing promp
 - `Tender`, `TenderPage`, and `ExtractionRun`
 - `Requirement` with category, severity, source page, source excerpt, and confidence
 - `EvidenceMatch` with status, internal source, reason, and confidence
-- `Qualification` with decision, score, blockers, warnings, and assumptions
+- `Qualification` with decision, eligibility score, readiness score, blockers, actions, warnings, and assumptions
 - `Proposal`, `ProposalSection`, `HumanRevision`, and `ComplianceFinding`
 
 Use explicit states such as `satisfied`, `not_satisfied`, `unknown`, and `needs_review`. Do not collapse missing evidence into a pass or failure.
@@ -86,7 +86,7 @@ Run deterministic post-checks: valid page number, non-empty excerpt, and excerpt
 
 ## 6. Implement qualification as evidence matching
 
-**Status: complete.** Phase B2 combines deterministic financial, date, document, reference, employee, and team checks with pgvector retrieval and constrained GPT-5.5 judgments. Results, blockers, assumptions, source IDs, and the final Go / No-Go decision are persisted and displayed in the compliance matrix.
+**Status: complete.** Phase B2 combines deterministic financial, date, document, reference, employee, and team checks with pgvector retrieval and constrained GPT-5.5 judgments. Eligibility is separated from preparation readiness: only failed eliminatory eligibility criteria block the opportunity, while documents to prepare and contractual commitments remain visible action items. Results, both scores, blockers, actions, assumptions, source IDs, and the final Go / No-Go decision are persisted and displayed in the compliance matrix.
 
 Match structured requirements against structured company data. Use ordinary code for numeric and date checks; use retrieval and the LLM for semantic similarity.
 

@@ -9,6 +9,8 @@ function mapEvidenceMatch(row) {
     reason: row.reason,
     confidence: Number(row.confidence),
     matchedValue: row.matched_value ?? undefined,
+    requirementNature: row.requirement_nature,
+    actionRequired: row.action_required,
   };
 }
 
@@ -19,10 +21,12 @@ function mapQualification(row, evidenceMatches = []) {
     tenderId: row.tender_id,
     decision: row.decision,
     score: Number(row.score),
+    readinessScore: Number(row.readiness_score),
     summary: row.summary,
     blockerRequirementIds: row.blocker_requirement_ids ?? [],
     warnings: row.warnings ?? [],
     assumptions: row.assumptions ?? [],
+    actionItems: row.action_items ?? [],
     evidenceMatches,
     createdAt: row.created_at?.toISOString(),
   };
@@ -81,24 +85,28 @@ export async function saveQualification(qualification, pool = getPool()) {
     await client.query("BEGIN");
     await client.query(
       `INSERT INTO qualifications (
-        id, tender_id, decision, score, summary, blocker_requirement_ids, warnings, assumptions
-      ) VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb, $8::jsonb)`,
+        id, tender_id, decision, score, readiness_score, summary,
+        blocker_requirement_ids, warnings, assumptions, action_items
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8::jsonb, $9::jsonb, $10::jsonb)`,
       [
         qualification.id,
         qualification.tenderId,
         qualification.decision,
         qualification.score,
+        qualification.readinessScore,
         qualification.summary,
         JSON.stringify(qualification.blockerRequirementIds),
         JSON.stringify(qualification.warnings),
         JSON.stringify(qualification.assumptions),
+        JSON.stringify(qualification.actionItems),
       ],
     );
     for (const match of qualification.evidenceMatches) {
       await client.query(
         `INSERT INTO evidence_matches (
-          id, qualification_id, requirement_id, status, sources, reason, confidence, matched_value
-        ) VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8::jsonb)`,
+          id, qualification_id, requirement_id, status, sources, reason, confidence,
+          matched_value, requirement_nature, action_required
+        ) VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8::jsonb, $9, $10)`,
         [
           match.id,
           qualification.id,
@@ -108,6 +116,8 @@ export async function saveQualification(qualification, pool = getPool()) {
           match.reason,
           match.confidence,
           match.matchedValue === undefined ? null : JSON.stringify(match.matchedValue),
+          match.requirementNature,
+          match.actionRequired,
         ],
       );
     }

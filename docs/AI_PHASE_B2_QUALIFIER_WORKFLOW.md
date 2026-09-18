@@ -28,9 +28,9 @@ flowchart LR
 | JavaScript rules | Calculate dates, document validity, revenue averages, employee thresholds, reference counts, sectors, recency, completion certificates, and simple team constraints. |
 | pgvector retrieval | Find the most relevant profile, document, reference, team, and past-proposal passages for semantic requirements. |
 | GPT-5.5 | Judge only the supplied passages for technical similarity and ambiguous capability requirements. It cannot cite a source outside the retrieved allow-list. |
-| Decision engine | Force `no_go` when an eliminatory requirement is `not_satisfied`; preserve uncertainty as `needs_review`; calculate the weighted score. |
+| Decision engine | Classify each requirement by nature, decide eligibility from eliminatory eligibility checks, and calculate separate eligibility and submission-readiness scores. |
 | PostgreSQL | Keep the qualification run, final decision, every evidence match, source IDs, reasons, confidence, warnings, and assumptions. |
-| React compliance matrix | Show blockers first, decision score, rule/model counts, company sources, confidence, and a link to the exact tender page. |
+| React compliance matrix | Show blockers first, both scores, pending actions, rule/model counts, company sources, confidence, and a link to the exact tender page. |
 
 ## Safety and reliability rules
 
@@ -38,9 +38,13 @@ flowchart LR
 - GPT-5.5 can only return source IDs that were supplied by retrieval; unknown IDs are discarded.
 - A `satisfied` model result without an allowed source is automatically changed to `unknown`.
 - Missing evidence is never converted into a pass.
-- Eliminatory failures always force `no_go`, regardless of the numerical score.
+- Only a proven failure of an eliminatory **eligibility** requirement forces `no_go`.
+- An uncertain eliminatory eligibility check produces `needs_review`.
+- Submission documents, signatures, and contractual commitments create action items. They lower readiness but do not turn an eligible opportunity into a false `no_go`.
+- A declaration on honour is generated, dated, signed, and attached for submission; its absence from the company knowledge base is not an eligibility failure.
+- Document dates are evaluated as an interval: `issuedAt <= tender deadline <= expiresAt`. Composite document requirements validate every listed company document.
 - Re-running the Extractor or correcting OCR invalidates the previous qualification.
-- Contractual commitments and documents still to be prepared remain `needs_review` until a human confirms them.
+- Contractual commitments and documents still to be prepared remain visible as actions until a human confirms them.
 
 ## API
 
@@ -85,8 +89,8 @@ Then open `http://localhost:5173`:
 2. Open **Requirements** and verify the requirements and page citations.
 3. Click **Run Go / No-Go**.
 4. Wait until the status changes from queued/running to a decision.
-5. Confirm the banner displays the decision and score.
-6. Confirm every row has a status, reason, confidence, and company source IDs when evidence exists.
+5. Confirm the banner displays the decision, eligibility score, and readiness score.
+6. Confirm every row has a status, nature, reason, confidence, action badge when needed, and company source IDs when evidence exists.
 7. Click **Tender page N** and verify the original cited passage opens.
 
 ### Known trap test

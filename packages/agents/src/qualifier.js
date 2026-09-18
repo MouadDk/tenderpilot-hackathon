@@ -8,7 +8,7 @@ import {
 } from "@tenderpilot/database";
 import { searchCompanyKnowledge } from "./company-rag.js";
 import { createEmbeddingClient, createQualifierModelClient } from "./model-clients.js";
-import { evaluateDeterministicRequirement, findSubmissionDate } from "./qualification-rules.js";
+import { classifyRequirementNature, evaluateDeterministicRequirement, findSubmissionDate } from "./qualification-rules.js";
 import { QUALIFIER_PROMPT_VERSION } from "./qualifier-prompt.js";
 
 const semanticCategories = new Set(["technical", "reference", "team", "other"]);
@@ -31,61 +31,87 @@ function finalMatch(candidate) {
   return EvidenceMatchSchema.parse({ ...candidate, id: randomUUID() });
 }
 
-function reviewOnlyMatch(requirement) {
+function reviewOnlyMatch(requirement, requirementNature) {
   return finalMatch({
     requirementId: requirement.id,
     status: "needs_review",
     sources: [],
     reason: "Cette exigence concerne un engagement, une pièce à préparer ou une condition d'exécution qui doit être confirmée par un responsable humain.",
     confidence: 0.94,
+    requirementNature,
+    actionRequired: true,
   });
 }
 
 export function buildQualification(tenderId, matches, requirements, submissionDate) {
   const byId = new Map(requirements.map((item) => [item.id, item]));
   const blockers = matches
-    .filter((item) => item.status === "not_satisfied" && byId.get(item.requirementId)?.severity === "eliminatory")
+    .filter((item) => item.requirementNature === "eligibility"
+      && item.status === "not_satisfied"
+      && byId.get(item.requirementId)?.severity === "eliminatory")
     .map((item) => item.requirementId);
-  const uncertainCritical = matches.filter((item) =>
-    ["unknown", "needs_review"].includes(item.status)
-      && ["mandatory", "eliminatory"].includes(byId.get(item.requirementId)?.severity),
+  const uncertainEligibility = matches.filter((item) =>
+    item.requirementNature === "eligibility"
+      && byId.get(item.requirementId)?.severity === "eliminatory"
+      && ["unknown", "needs_review"].includes(item.status),
   );
-  const unmetMandatory = matches.filter((item) =>
-    item.status === "not_satisfied" && byId.get(item.requirementId)?.severity === "mandatory",
+  const unresolvedMandatory = matches.filter((item) =>
+    byId.get(item.requirementId)?.severity === "mandatory"
+      && item.status !== "satisfied",
   );
+  const actionItems = matches
+    .filter((item) => item.actionRequired || (item.status !== "satisfied" && item.requirementNature !== "informational"))
+    .map((item) => ({
+      requirementId: item.requirementId,
+      nature: item.requirementNature,
+      message: item.reason,
+      blocking: item.requirementNature === "eligibility"
+        && byId.get(item.requirementId)?.severity === "eliminatory"
+        && item.status !== "satisfied",
+    }));
+  const eligibilityMatches = matches.filter((item) => item.requirementNature === "eligibility");
   const weights = { eliminatory: 3, mandatory: 2, optional: 0.5 };
   const values = { satisfied: 1, needs_review: 0.5, unknown: 0.25, not_satisfied: 0 };
-  let earned = 0;
-  let possible = 0;
-  for (const item of matches) {
-    const weight = weights[byId.get(item.requirementId)?.severity] ?? 1;
-    possible += weight;
-    earned += weight * values[item.status];
+  function calculateScore(items, { includeActions = false } = {}) {
+    let earned = 0;
+    let possible = 0;
+    for (const item of items) {
+      const weight = weights[byId.get(item.requirementId)?.severity] ?? 1;
+      possible += weight;
+      const value = includeActions && item.actionRequired
+        ? Math.min(values[item.status], 0.5)
+        : values[item.status];
+      earned += weight * value;
+    }
+    return possible ? Math.round(earned / possible * 100) : 0;
   }
-  const score = possible ? Math.round(earned / possible * 100) : 0;
+  const score = calculateScore(eligibilityMatches);
+  const readinessScore = calculateScore(matches, { includeActions: true });
   const decision = blockers.length
     ? "no_go"
-    : uncertainCritical.length || unmetMandatory.length
+    : uncertainEligibility.length
       ? "needs_review"
       : "go";
   const warnings = [
-    ...uncertainCritical.map((item) => `Exigence critique à revoir: ${byId.get(item.requirementId)?.statement}`),
-    ...unmetMandatory.map((item) => `Exigence obligatoire non satisfaite: ${byId.get(item.requirementId)?.statement}`),
+    ...uncertainEligibility.map((item) => `Éligibilité éliminatoire à revoir: ${byId.get(item.requirementId)?.statement}`),
+    ...unresolvedMandatory.map((item) => `Action obligatoire avant dépôt: ${byId.get(item.requirementId)?.statement}`),
   ];
   const summary = decision === "no_go"
-    ? `${blockers.length} exigence(s) éliminatoire(s) non satisfaite(s). L'offre est No-Go tant que ces blocages ne sont pas corrigés.`
+    ? `${blockers.length} critère(s) d'éligibilité éliminatoire(s) non satisfait(s). L'opportunité est No-Go.`
     : decision === "needs_review"
-      ? `Aucun blocage éliminatoire prouvé, mais ${uncertainCritical.length + unmetMandatory.length} exigence(s) critique(s) demandent une décision humaine.`
-      : "Toutes les exigences critiques disposent d'une preuve acceptable. L'offre peut poursuivre la revue humaine.";
+      ? `Aucun échec éliminatoire prouvé, mais ${uncertainEligibility.length} critère(s) d'éligibilité éliminatoire(s) restent à vérifier.`
+      : `Les critères d'éligibilité éliminatoires vérifiables sont satisfaits. ${actionItems.length} action(s) restent à traiter avant le dépôt.`;
   return QualificationSchema.parse({
     id: randomUUID(),
     tenderId,
     decision,
     score,
+    readinessScore,
     summary,
     blockerRequirementIds: blockers,
     warnings,
     assumptions: submissionDate ? [`Date limite utilisée pour les contrôles de validité: ${submissionDate}.`] : ["Aucune date limite fiable n'a été détectée; les contrôles de validité incomplets sont signalés pour revue."],
+    actionItems,
     evidenceMatches: matches,
   });
 }
@@ -112,14 +138,21 @@ export async function qualifyTender({
   let semanticMatches = 0;
 
   for (const requirement of requirements) {
+    const requirementNature = classifyRequirementNature(requirement);
     const deterministic = evaluateDeterministicRequirement(requirement, company, { submissionDate });
     if (deterministic) {
-      matches.push(finalMatch(deterministic));
+      const hasSubmissionActions = Array.isArray(deterministic.matchedValue?.submissionActions)
+        && deterministic.matchedValue.submissionActions.length > 0;
+      matches.push(finalMatch({
+        ...deterministic,
+        requirementNature,
+        actionRequired: hasSubmissionActions || (requirementNature !== "eligibility" && deterministic.status !== "satisfied"),
+      }));
       deterministicMatches += 1;
       continue;
     }
     if (!semanticCategories.has(requirement.category)) {
-      matches.push(reviewOnlyMatch(requirement));
+      matches.push(reviewOnlyMatch(requirement, requirementNature));
       continue;
     }
     const evidence = await search(requirement.statement, {
@@ -141,6 +174,8 @@ export async function qualifyTender({
       sources: selected,
       reason: status === result.status ? result.reason : "Le modèle a proposé une satisfaction sans source autorisée; le résultat a été ramené à inconnu.",
       confidence: status === result.status ? result.confidence : 1,
+      requirementNature,
+      actionRequired: status !== "satisfied",
     }));
     semanticMatches += 1;
   }

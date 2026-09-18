@@ -24,6 +24,14 @@ export const RequirementSeveritySchema = z.enum([
   "eliminatory",
 ]);
 
+export const RequirementNatureSchema = z.enum([
+  "eligibility",
+  "submission_document",
+  "contract_commitment",
+  "scored_technical",
+  "informational",
+]);
+
 export const RequirementSchema = z
   .object({
     id: EntityIdSchema,
@@ -47,6 +55,8 @@ export const EvidenceMatchSchema = z
     reason: NonEmptyTextSchema,
     confidence: ConfidenceSchema,
     matchedValue: z.unknown().optional(),
+    requirementNature: RequirementNatureSchema.default("eligibility"),
+    actionRequired: z.boolean().default(false),
   })
   .strict()
   .superRefine((match, context) => {
@@ -65,10 +75,17 @@ export const QualificationSchema = z
     tenderId: EntityIdSchema,
     decision: z.enum(["go", "no_go", "needs_review"]),
     score: z.number().min(0).max(100),
+    readinessScore: z.number().min(0).max(100).default(0),
     summary: NonEmptyTextSchema,
     blockerRequirementIds: z.array(EntityIdSchema).default([]),
     warnings: z.array(NonEmptyTextSchema).default([]),
     assumptions: z.array(NonEmptyTextSchema).default([]),
+    actionItems: z.array(z.object({
+      requirementId: EntityIdSchema,
+      nature: RequirementNatureSchema,
+      message: NonEmptyTextSchema,
+      blocking: z.boolean(),
+    }).strict()).default([]),
     evidenceMatches: z.array(EvidenceMatchSchema).default([]),
   })
   .strict()
@@ -85,4 +102,3 @@ export const QualificationSchema = z
 /** @typedef {z.infer<typeof RequirementSchema>} Requirement */
 /** @typedef {z.infer<typeof EvidenceMatchSchema>} EvidenceMatch */
 /** @typedef {z.infer<typeof QualificationSchema>} Qualification */
-

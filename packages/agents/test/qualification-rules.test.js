@@ -3,6 +3,7 @@ import test from "node:test";
 import { randomUUID } from "node:crypto";
 import {
   buildQualification,
+  classifyRequirementNature,
   evaluateDeterministicRequirement,
   findSubmissionDate,
 } from "../src/index.js";
@@ -60,7 +61,12 @@ test("expired CNSS evidence becomes an eliminatory blocker", () => {
   const req = requirement({ statement: "Produire une attestation CNSS en cours de validité." });
   const evidence = evaluateDeterministicRequirement(req, company, { submissionDate: "2026-05-01" });
   assert.equal(evidence.status, "not_satisfied");
-  const qualification = buildQualification(tenderId, [{ ...evidence, id: randomUUID() }], [req], "2026-05-01");
+  const qualification = buildQualification(tenderId, [{
+    ...evidence,
+    id: randomUUID(),
+    requirementNature: "eligibility",
+    actionRequired: false,
+  }], [req], "2026-05-01");
   assert.equal(qualification.decision, "no_go");
   assert.deepEqual(qualification.blockerRequirementIds, [req.id]);
 });
@@ -76,14 +82,75 @@ test("reference count filters sector, recency, and completion certificates", () 
   assert.equal(result.matchedValue.minimum, 3);
 });
 
-test("a composite administrative dossier is not satisfied by one document", () => {
+test("a sworn statement is a submission action instead of a false blocker", () => {
+  const req = requirement({ statement: "Produire une déclaration sur l'honneur attestant que le concurrent n'est pas en liquidation." });
+  const result = evaluateDeterministicRequirement(req, company, { submissionDate: "2026-03-12" });
+  assert.equal(result.status, "needs_review");
+  assert.equal(result.matchedValue.submissionAction, "generate_sign_and_attach");
+});
+
+test("a composite administrative dossier validates every document date", () => {
   const req = requirement({
     severity: "mandatory",
     statement: "Le dossier comprend la déclaration sur l'honneur, l'attestation fiscale, l'attestation CNSS et le registre de commerce.",
   });
-  const result = evaluateDeterministicRequirement(req, company, { submissionDate: "2026-03-12" });
+  const completeCompany = {
+    ...company,
+    documents: [
+      ...company.documents,
+      { id: "DOC-TAX", title: "Attestation fiscale", type: "tax_certificate", status: "available", issuedAt: "2026-05-18", expiresAt: "2026-08-18" },
+      { id: "DOC-RC", title: "Registre de commerce", type: "commercial_register", status: "available", issuedAt: "2026-01-10", expiresAt: "2026-06-10" },
+    ],
+  };
+  const result = evaluateDeterministicRequirement(req, completeCompany, { submissionDate: "2026-03-12" });
   assert.equal(result.status, "not_satisfied");
-  assert.match(result.reason, /déclaration sur l'honneur/);
+  assert.match(result.reason, /après la date limite/);
+});
+
+test("a valid composite dossier passes eligibility while keeping the declaration as a submission action", () => {
+  const req = requirement({
+    severity: "eliminatory",
+    statement: "Le dossier administratif comprend la déclaration sur l'honneur, l'attestation fiscale, l'attestation CNSS et le registre de commerce.",
+  });
+  const completeCompany = {
+    ...company,
+    documents: [
+      ...company.documents,
+      { id: "DOC-TAX", title: "Attestation fiscale", type: "tax_certificate", status: "available", issuedAt: "2026-01-05", expiresAt: "2026-08-18" },
+      { id: "DOC-RC", title: "Registre de commerce", type: "commercial_register", status: "available", issuedAt: "2025-01-10" },
+    ],
+  };
+  const result = evaluateDeterministicRequirement(req, completeCompany, { submissionDate: "2026-03-12" });
+  assert.equal(classifyRequirementNature(req), "eligibility");
+  assert.equal(result.status, "satisfied");
+  assert.deepEqual(result.matchedValue.submissionActions, ["générer et signer la déclaration sur l'honneur"]);
+});
+
+test("a certificate issued after the tender deadline is not satisfied", () => {
+  const req = requirement({ statement: "Produire une attestation fiscale délivrée depuis moins de trois mois." });
+  const futureDocumentCompany = {
+    ...company,
+    documents: [{
+      id: "DOC-TAX", title: "Attestation fiscale", type: "tax_certificate", status: "available",
+      issuedAt: "2026-05-18", expiresAt: "2026-08-18",
+    }],
+  };
+  const result = evaluateDeterministicRequirement(req, futureDocumentCompany, { submissionDate: "2026-01-09" });
+  assert.equal(result.status, "not_satisfied");
+  assert.match(result.reason, /après la date limite/);
+});
+
+test("a document now marked expired is accepted when it was valid on the tender deadline", () => {
+  const req = requirement({ statement: "Produire une attestation CNSS en cours de validité." });
+  const historicalCompany = {
+    ...company,
+    documents: [{
+      id: "DOC-CNSS", title: "Attestation CNSS", type: "social_security_certificate", status: "expired",
+      issuedAt: "2025-12-15", expiresAt: "2026-04-24",
+    }],
+  };
+  const result = evaluateDeterministicRequirement(req, historicalCompany, { submissionDate: "2026-01-09" });
+  assert.equal(result.status, "satisfied");
 });
 
 test("an absent named certification is a deterministic failure", () => {
@@ -91,4 +158,23 @@ test("an absent named certification is a deterministic failure", () => {
   const result = evaluateDeterministicRequirement(req, company, { submissionDate: "2026-03-12" });
   assert.equal(result.status, "not_satisfied");
   assert.match(result.reason, /QUALIOPI/);
+});
+
+test("mandatory contract actions do not make an eligible opportunity impossible to Go", () => {
+  const eligible = requirement({ statement: "Attestation CNSS valide", severity: "eliminatory" });
+  const contract = requirement({ statement: "Respecter la confidentialité", category: "contractual", severity: "mandatory" });
+  const qualification = buildQualification(tenderId, [
+    {
+      id: randomUUID(), requirementId: eligible.id, status: "satisfied", sources: [{ kind: "company_document", id: "DOC-CNSS", label: "CNSS" }],
+      reason: "Valide", confidence: 1, requirementNature: "eligibility", actionRequired: false,
+    },
+    {
+      id: randomUUID(), requirementId: contract.id, status: "needs_review", sources: [],
+      reason: "À accepter", confidence: 1, requirementNature: "contract_commitment", actionRequired: true,
+    },
+  ], [eligible, contract], "2026-03-12");
+  assert.equal(qualification.decision, "go");
+  assert.equal(qualification.score, 100);
+  assert.ok(qualification.readinessScore < 100);
+  assert.equal(qualification.actionItems.length, 1);
 });

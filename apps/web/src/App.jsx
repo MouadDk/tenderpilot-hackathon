@@ -519,15 +519,22 @@ export function App() {
                                 <h3>{qualification.decision.replace("_", " ").toUpperCase()}</h3>
                                 <p>{qualification.summary}</p>
                               </div>
-                              <div className="decision-score">
-                                <strong>{Math.round(qualification.score)}</strong>
-                                <span>/ 100</span>
+                              <div className="decision-metrics">
+                                <div className="decision-score">
+                                  <strong>{Math.round(qualification.score)}</strong>
+                                  <span>eligibility / 100</span>
+                                </div>
+                                <div className="decision-score readiness-score">
+                                  <strong>{Math.round(qualification.readinessScore ?? qualification.score)}</strong>
+                                  <span>readiness / 100</span>
+                                </div>
                               </div>
                             </div>
                             {qualificationRun && (
                               <div className="analysis-summary">
                                 <span><strong>{qualificationRun.deterministicMatches}</strong> deterministic checks</span>
                                 <span><strong>{qualificationRun.semanticMatches}</strong> GPT-5.5 judgements</span>
+                                <span><strong>{qualification.actionItems?.length ?? 0}</strong> actions before submission</span>
                                 <span>{qualificationRun.model} · {qualificationRun.promptVersion}</span>
                               </div>
                             )}
@@ -547,6 +554,12 @@ export function App() {
                                           {(evidence?.status || "unknown").replace("_", " ")}
                                         </span>
                                         <span className={`severity severity-${requirement.severity}`}>{requirement.severity}</span>
+                                        {evidence?.requirementNature && (
+                                          <span className={`requirement-nature nature-${evidence.requirementNature}`}>
+                                            {evidence.requirementNature.replaceAll("_", " ")}
+                                          </span>
+                                        )}
+                                        {evidence?.actionRequired && <span className="action-required">action required</span>}
                                         <button
                                           type="button"
                                           className="page-source-btn"

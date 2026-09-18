@@ -22,6 +22,34 @@ function match(id, status, sources, reason, confidence, matchedValue) {
   return { requirementId: id, status, sources, reason, confidence, matchedValue };
 }
 
+export function classifyRequirementNature(requirement) {
+  const text = normalize(requirement.statement);
+  if (/declaration sur l honneur/.test(text)
+    && !/(cnss|attestation fiscale|registre de commerce|responsabilite civile)/.test(text)) {
+    return "submission_document";
+  }
+  if (requirement.category === "contractual") return "contract_commitment";
+  if (requirement.category === "schedule") {
+    return /(plis|depot|au plus tard|date limite)/.test(text) ? "submission_document" : "contract_commitment";
+  }
+  if (requirement.category === "financial") {
+    if (/(chiffre d affaires|revenu annuel)/.test(text)) return "eligibility";
+    return /(cautionnement|acte d engagement|bordereau des prix|dossier financier)/.test(text)
+      ? "submission_document"
+      : "contract_commitment";
+  }
+  if (requirement.category === "administrative") {
+    return "eligibility";
+  }
+  if (["reference", "team"].includes(requirement.category)) return "eligibility";
+  if (requirement.category === "technical") {
+    if (/(note technique|sera valorisee|points techniques)/.test(text)) return "scored_technical";
+    if (/(dossier technique|presenter la liste|doit fournir les livrables)/.test(text)) return "submission_document";
+    return "scored_technical";
+  }
+  return requirement.severity === "optional" ? "informational" : "scored_technical";
+}
+
 function parseFrenchNumber(raw) {
   const compact = raw.replace(/\s/g, "").replace(/\.(?=\d{3}(?:\D|$))/g, "").replace(",", ".");
   const value = Number(compact);
@@ -96,23 +124,91 @@ const DOCUMENT_RULES = [
   { pattern: /declaration sur l honneur/, type: "declaration_on_honour", label: "déclaration sur l'honneur" },
 ];
 
+function evaluateDocumentDates(document, submissionDate, { requireValidity = false, requireRecent = false } = {}) {
+  if (!submissionDate) {
+    return requireValidity || requireRecent
+      ? { status: "needs_review", reason: `La date limite manque pour contrôler ${document.title}.` }
+      : { status: "satisfied" };
+  }
+  if (document.issuedAt && document.issuedAt > submissionDate) {
+    return {
+      status: "not_satisfied",
+      reason: `${document.title} a été délivrée le ${document.issuedAt}, après la date limite ${submissionDate}.`,
+    };
+  }
+  if (document.expiresAt && document.expiresAt < submissionDate) {
+    return {
+      status: "not_satisfied",
+      reason: `${document.title} expire le ${document.expiresAt}, avant la date limite ${submissionDate}.`,
+    };
+  }
+  if ((requireValidity || requireRecent) && !document.issuedAt) {
+    return { status: "needs_review", reason: `La date de délivrance de ${document.title} est absente.` };
+  }
+  if (requireValidity && !document.expiresAt) {
+    return { status: "needs_review", reason: `La date d'expiration de ${document.title} est absente.` };
+  }
+  if (requireRecent && document.issuedAt) {
+    const issued = new Date(`${document.issuedAt}T00:00:00Z`);
+    issued.setUTCMonth(issued.getUTCMonth() + 3);
+    if (issued.toISOString().slice(0, 10) < submissionDate) {
+      return {
+        status: "not_satisfied",
+        reason: `${document.title}, délivrée le ${document.issuedAt}, a plus de trois mois à la date limite ${submissionDate}.`,
+      };
+    }
+  }
+  return { status: "satisfied" };
+}
+
 function evaluateDocument(requirement, documents, submissionDate) {
   const text = normalize(requirement.statement);
   const rules = DOCUMENT_RULES.filter((item) => item.pattern.test(text));
   if (!rules.length) return null;
-  if (rules.length > 1) {
-    const found = rules.map((rule) => ({ rule, document: documents.find((item) => item.type === rule.type) }));
-    const missing = found.filter((item) => !item.document).map((item) => item.rule.label);
-    const sources = found.filter((item) => item.document).map((item) => source("company_document", item.document));
+  const declarationRule = rules.find((item) => item.type === "declaration_on_honour");
+  if (rules.length === 1 && declarationRule) {
     return match(
       requirement.id,
-      missing.length ? "not_satisfied" : "satisfied",
+      "needs_review",
+      [],
+      "La déclaration sur l'honneur doit être générée avec les données de l'entreprise, puis datée, signée et jointe à l'offre.",
+      0.99,
+      { submissionAction: "generate_sign_and_attach", documentType: declarationRule.type },
+    );
+  }
+  if (rules.length > 1) {
+    const found = rules.map((rule) => ({ rule, document: documents.find((item) => item.type === rule.type) }));
+    const missing = found
+      .filter((item) => !item.document && item.rule.type !== "declaration_on_honour")
+      .map((item) => item.rule.label);
+    const actions = found
+      .filter((item) => item.rule.type === "declaration_on_honour")
+      .map((item) => `générer et signer la ${item.rule.label}`);
+    const sources = found.filter((item) => item.document).map((item) => source("company_document", item.document));
+    const invalid = found
+      .filter((item) => item.document)
+      .map((item) => ({ ...item, dateResult: evaluateDocumentDates(item.document, submissionDate) }))
+      .filter((item) => item.dateResult.status !== "satisfied");
+    const hardFailures = [...missing.map((label) => `pièce absente: ${label}`), ...invalid.filter((item) => item.dateResult.status === "not_satisfied").map((item) => item.dateResult.reason)];
+    const reviews = invalid.filter((item) => item.dateResult.status === "needs_review").map((item) => item.dateResult.reason);
+    const status = hardFailures.length ? "not_satisfied" : reviews.length ? "needs_review" : "satisfied";
+    return match(
+      requirement.id,
+      status,
       sources,
-      missing.length
-        ? `Pièce(s) absente(s) du dossier entreprise: ${missing.join(", ")}.`
-        : `Les ${rules.length} pièces administratives détectées sont disponibles dans les sources entreprise.`,
+      hardFailures.length
+        ? `Dossier administratif incomplet ou invalide: ${hardFailures.join("; ")}.`
+        : reviews.length
+          ? `La validité de certaines pièces doit être revue: ${reviews.join("; ")}.`
+          : actions.length
+            ? `Les pièces d'éligibilité détectées existaient et étaient valides à la date limite; action de dépôt: ${actions.join("; ")}.`
+            : `Les ${rules.length} pièces administratives détectées existaient et étaient valides à la date limite.`,
       0.97,
-      { requiredDocumentTypes: rules.map((item) => item.type), missingDocumentTypes: missing },
+      {
+        requiredDocumentTypes: rules.map((item) => item.type),
+        missingDocumentTypes: missing,
+        submissionActions: actions,
+      },
     );
   }
   const [rule] = rules;
@@ -122,24 +218,30 @@ function evaluateDocument(requirement, documents, submissionDate) {
   }
   const document = candidates[0];
   const sources = [source("company_document", document)];
-  if (document.status === "missing" || document.status === "expired") {
+  if (document.status === "missing") {
     return match(requirement.id, "not_satisfied", sources, `${document.title} est marquée ${document.status}.`, 0.99, { status: document.status });
   }
-  if (/valid|moins de trois mois|delivree depuis/.test(text)) {
-    if (!submissionDate || !document.expiresAt) {
-      return match(requirement.id, "needs_review", sources, `La validité de ${document.title} ne peut pas être calculée sans date limite et date d'expiration complètes.`, 0.86);
-    }
-    const valid = document.expiresAt >= submissionDate;
+  const requireValidity = /valid/.test(text);
+  const requireRecent = /moins de trois mois|delivree depuis/.test(text);
+  const dateResult = evaluateDocumentDates(document, submissionDate, { requireValidity, requireRecent });
+  if (document.status === "expired" && dateResult.status === "satisfied" && !document.expiresAt) {
     return match(
       requirement.id,
-      valid ? "satisfied" : "not_satisfied",
+      "needs_review",
       sources,
-      `${document.title} expire le ${document.expiresAt}; date limite du marché: ${submissionDate}.`,
-      0.99,
-      { expiresAt: document.expiresAt, submissionDate },
+      `${document.title} est marquée expirée, mais sa date d'expiration est absente; la validité à la date limite doit être contrôlée.`,
+      0.86,
+      { status: document.status, submissionDate },
     );
   }
-  return match(requirement.id, "satisfied", sources, `${document.title} est disponible dans le dossier entreprise.`, 0.96, { status: document.status });
+  return match(
+    requirement.id,
+    dateResult.status,
+    sources,
+    dateResult.reason ?? `${document.title} était disponible et valide à la date limite ${submissionDate}.`,
+    dateResult.status === "needs_review" ? 0.86 : 0.99,
+    { issuedAt: document.issuedAt, expiresAt: document.expiresAt, submissionDate },
+  );
 }
 
 function evaluateCertification(requirement, profile, documents, submissionDate) {
@@ -155,8 +257,11 @@ function evaluateCertification(requirement, profile, documents, submissionDate) 
     ...(document ? [source("company_document", document)] : []),
   ];
   if (!sources.length) return match(requirement.id, "not_satisfied", [], `La certification ${requested.toUpperCase()} n'est pas présente dans les sources entreprise.`, 0.98);
-  if (/valid/.test(text) && document?.expiresAt && submissionDate && document.expiresAt < submissionDate) {
-    return match(requirement.id, "not_satisfied", sources, `Le certificat ${requested.toUpperCase()} expire le ${document.expiresAt}, avant la date limite ${submissionDate}.`, 0.99);
+  if (document) {
+    const dateResult = evaluateDocumentDates(document, submissionDate, { requireValidity: /valid/.test(text) });
+    if (dateResult.status !== "satisfied") {
+      return match(requirement.id, dateResult.status, sources, dateResult.reason, dateResult.status === "needs_review" ? 0.86 : 0.99);
+    }
   }
   if (/valid/.test(text) && !document) {
     return match(requirement.id, "needs_review", sources, `${requested.toUpperCase()} est déclarée dans le profil, mais le certificat daté n'est pas disponible pour vérifier sa validité.`, 0.92);
