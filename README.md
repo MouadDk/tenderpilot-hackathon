@@ -79,6 +79,7 @@ docs/
 - 📐 **[Diagrammes d'Architecture et Workflows](docs/WORKFLOW_DIAGRAMS.md)** : Schémas des flux de données, pipeline OCR dual et boucles agentiques LangGraph.
 - 🤖 **[Workflow AI Phase A](docs/AI_PHASE_A_WORKFLOW.md)** : Flux simple de l'extraction des exigences, rôle de chaque composant et responsabilités des cinq agents.
 - 🔎 **[Workflow AI Phase B1](docs/AI_PHASE_B1_RAG_WORKFLOW.md)** : Transformation des données entreprise en preuves recherchables avec embeddings, pgvector, cache et provenance.
+- ✅ **[Workflow AI Phase B2](docs/AI_PHASE_B2_QUALIFIER_WORKFLOW.md)** : Qualification hybride, règles déterministes, preuves GPT-5.5 et décision Go / No-Go testable.
 - 🌿 **[Conventions Git](docs/GIT_WORKFLOW.md)** : Stratégie de branches, préfixes de commit et versionnage.
 
 ## Getting started
@@ -209,7 +210,7 @@ The hackathon dataset and cahier des charges are intentionally excluded from Git
 - [x] Company source data dynamically imported into PostgreSQL (`pnpm db:seed`)
 - [x] Company profile, documents, references, and team chunked, embedded, and indexed with pgvector for RAG (Milestone 2, Phase B1)
 - [x] GPT-4.1 structured requirements extraction with verified page citations (Milestone 2, Phase A)
-- [ ] Eligibility engine and go/no-go explanation with blocker detection (Milestone 2)
+- [x] Hybrid Qualifier and explained go/no-go with deterministic blocker detection (Milestone 2, Phase B2)
 - [ ] Proposal generation and human review workflow (Milestone 3)
 - [ ] Compliance loop and DOCX export (Milestone 3)
 - [ ] Docker-based end-to-end production demo (Milestone 4)

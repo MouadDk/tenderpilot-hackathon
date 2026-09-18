@@ -158,6 +158,7 @@ export async function correctTenderPageText(
        RETURNING *`,
       [tenderId, pageNumber, correctedText, JSON.stringify(warnings)],
     );
+    await client.query("DELETE FROM qualifications WHERE tender_id = $1", [tenderId]);
     await client.query("DELETE FROM requirements WHERE tender_id = $1", [tenderId]);
     await client.query("COMMIT");
     return mapPage(updated.rows[0]);

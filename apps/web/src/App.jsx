@@ -63,6 +63,10 @@ export function App() {
   const [knowledgeQuery, setKnowledgeQuery] = useState("");
   const [knowledgeMatches, setKnowledgeMatches] = useState([]);
   const [knowledgeBusy, setKnowledgeBusy] = useState(false);
+  const [qualification, setQualification] = useState(null);
+  const [qualificationRun, setQualificationRun] = useState(null);
+  const [qualificationQueueStatus, setQualificationQueueStatus] = useState(null);
+  const [qualifying, setQualifying] = useState(false);
 
   const refresh = useCallback(async () => {
     try {
@@ -89,6 +93,13 @@ export function App() {
           setRequirements(analysis.requirements ?? []);
           setAnalysisRun(analysis.run ?? null);
           setAnalysisQueueStatus(analysis.queueStatus ?? null);
+        }
+        const qualificationResponse = await fetch(`/api/tenders/${selectedTender.id}/qualification`);
+        if (qualificationResponse.ok) {
+          const result = await qualificationResponse.json();
+          setQualification(result.qualification ?? null);
+          setQualificationRun(result.run ?? null);
+          setQualificationQueueStatus(result.queueStatus ?? null);
         }
       }
     } catch {
@@ -162,6 +173,27 @@ export function App() {
       setAnalysisError(analysisFailure.message);
     } finally {
       setAnalyzing(false);
+    }
+  }
+
+  async function qualifySelectedTender() {
+    if (!selectedTender || requirements.length === 0) return;
+    setQualifying(true);
+    setAnalysisError("");
+    setReviewMode("qualification");
+    try {
+      const response = await fetch(`/api/tenders/${selectedTender.id}/qualify`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "{}",
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.message || result.error || "Qualification could not start");
+      setQualificationQueueStatus(result.status || "queued");
+    } catch (qualificationError) {
+      setAnalysisError(qualificationError.message);
+    } finally {
+      setQualifying(false);
     }
   }
 
@@ -241,6 +273,10 @@ export function App() {
   const activePage = pages.find((p) => p.pageNumber === activePageNumber) || pages[0] || null;
   const hasPageImage = Boolean(activePage?.pageImagePath);
   const analysisStatus = analysisQueueStatus || analysisRun?.status || "not_started";
+  const qualificationStatus = qualificationQueueStatus || qualificationRun?.status || "not_started";
+  const evidenceByRequirement = new Map(
+    (qualification?.evidenceMatches ?? []).map((item) => [item.requirementId, item]),
+  );
   const activeCitation = focusedCitation?.sourcePage === activePageNumber
     ? focusedCitation.sourceExcerpt
     : null;
@@ -371,6 +407,9 @@ export function App() {
                 onClick={() => {
                   setSelectedTender(tender);
                   setActivePageNumber(1);
+                  setQualification(null);
+                  setQualificationRun(null);
+                  setQualificationQueueStatus(null);
                 }}
               >
                 <span className="file-name">{tender.sourceFileName}</span>
@@ -402,6 +441,18 @@ export function App() {
                         : requirements.length
                           ? "Run analysis again"
                           : "Extract requirements"}
+                    </button>
+                    <button
+                      type="button"
+                      className="qualify-btn"
+                      onClick={qualifySelectedTender}
+                      disabled={qualifying || requirements.length === 0 || ["queued", "running"].includes(qualificationStatus)}
+                    >
+                      {qualifying || ["queued", "running"].includes(qualificationStatus)
+                        ? "Qualifier running…"
+                        : qualification
+                          ? "Run qualification again"
+                          : "Run Go / No-Go"}
                     </button>
                     <span className="page-summary-badge">
                       {pages.length} pages processed ({pages.filter((p) => p.extractionMethod === "ocr").length} OCR)
@@ -439,12 +490,95 @@ export function App() {
                       >
                         Requirements ({requirements.length})
                       </button>
+                      <button
+                        type="button"
+                        className={reviewMode === "qualification" ? "active" : ""}
+                        onClick={() => setReviewMode("qualification")}
+                        disabled={requirements.length === 0}
+                      >
+                        Go / No-Go
+                      </button>
                       <span className={`analysis-status analysis-status-${analysisStatus}`}>
                         Extractor: {analysisStatus.replaceAll("_", " ")}
                       </span>
                     </div>
 
-                    {reviewMode === "requirements" ? (
+                    {reviewMode === "qualification" ? (
+                      <div className="qualification-panel">
+                        {["queued", "running"].includes(qualificationStatus) ? (
+                          <div className="empty large">GPT-5.5 and the deterministic rules are checking company evidence…</div>
+                        ) : qualificationRun?.status === "failed" ? (
+                          <div className="error-message">Qualification failed: {qualificationRun.errorMessage}</div>
+                        ) : !qualification ? (
+                          <div className="empty large">Run Go / No-Go to compare every requirement with verified company evidence.</div>
+                        ) : (
+                          <>
+                            <div className={`decision-banner decision-${qualification.decision}`}>
+                              <div>
+                                <span className="decision-label">QUALIFIER DECISION</span>
+                                <h3>{qualification.decision.replace("_", " ").toUpperCase()}</h3>
+                                <p>{qualification.summary}</p>
+                              </div>
+                              <div className="decision-score">
+                                <strong>{Math.round(qualification.score)}</strong>
+                                <span>/ 100</span>
+                              </div>
+                            </div>
+                            {qualificationRun && (
+                              <div className="analysis-summary">
+                                <span><strong>{qualificationRun.deterministicMatches}</strong> deterministic checks</span>
+                                <span><strong>{qualificationRun.semanticMatches}</strong> GPT-5.5 judgements</span>
+                                <span>{qualificationRun.model} · {qualificationRun.promptVersion}</span>
+                              </div>
+                            )}
+                            {qualification.assumptions?.map((item) => <div className="qualification-note" key={item}>{item}</div>)}
+                            <div className="compliance-list">
+                              {[...requirements]
+                                .sort((a, b) => {
+                                  const rank = { not_satisfied: 0, needs_review: 1, unknown: 2, satisfied: 3 };
+                                  return (rank[evidenceByRequirement.get(a.id)?.status] ?? 4) - (rank[evidenceByRequirement.get(b.id)?.status] ?? 4);
+                                })
+                                .map((requirement) => {
+                                  const evidence = evidenceByRequirement.get(requirement.id);
+                                  return (
+                                    <article className={`compliance-item compliance-${evidence?.status || "unknown"}`} key={requirement.id}>
+                                      <div className="compliance-item-heading">
+                                        <span className={`evidence-status evidence-${evidence?.status || "unknown"}`}>
+                                          {(evidence?.status || "unknown").replace("_", " ")}
+                                        </span>
+                                        <span className={`severity severity-${requirement.severity}`}>{requirement.severity}</span>
+                                        <button
+                                          type="button"
+                                          className="page-source-btn"
+                                          onClick={() => {
+                                            const targetPage = pages.find((page) => page.pageNumber === requirement.sourcePage);
+                                            setActivePageNumber(requirement.sourcePage);
+                                            setFocusedCitation(requirement);
+                                            setViewerMode(targetPage?.pageImagePath ? "image" : "pdf");
+                                            setReviewMode("pages");
+                                          }}
+                                        >
+                                          Tender page {requirement.sourcePage} →
+                                        </button>
+                                      </div>
+                                      <h4>{requirement.statement}</h4>
+                                      <p>{evidence?.reason || "No evaluation was produced."}</p>
+                                      {evidence?.sources?.length > 0 && (
+                                        <div className="evidence-sources">
+                                          {evidence.sources.map((item) => (
+                                            <span key={`${item.kind}-${item.id}`}>{item.label} · {item.id}</span>
+                                          ))}
+                                        </div>
+                                      )}
+                                      {evidence && <small>Confidence: {Math.round(evidence.confidence * 100)}%</small>}
+                                    </article>
+                                  );
+                                })}
+                            </div>
+                          </>
+                        )}
+                      </div>
+                    ) : reviewMode === "requirements" ? (
                       <div className="requirements-panel">
                         {analysisRun && (
                           <div className="analysis-summary">

@@ -7,6 +7,7 @@ import {
 } from "@tenderpilot/contracts";
 import { getAiConfig } from "./config.js";
 import { buildExtractorUserPrompt, EXTRACTOR_SYSTEM_PROMPT } from "./extractor-prompt.js";
+import { buildQualifierPrompt, QUALIFIER_SYSTEM_PROMPT } from "./qualifier-prompt.js";
 
 const ExtractedRequirementSchema = z.object({
   statement: z.string(),
@@ -21,6 +22,13 @@ const ExtractedRequirementSchema = z.object({
 const ExtractorOutputSchema = z.object({
   requirements: z.array(ExtractedRequirementSchema),
   warnings: z.array(z.string()),
+});
+
+const QualifierOutputSchema = z.object({
+  status: z.enum(["satisfied", "not_satisfied", "unknown", "needs_review"]),
+  sourceIds: z.array(z.string()),
+  reason: z.string().min(1),
+  confidence: z.number().min(0).max(1),
 });
 
 export function createExtractorModelClient({ config = getAiConfig().extractor } = {}) {
@@ -58,6 +66,27 @@ export function createExtractorModelClient({ config = getAiConfig().extractor } 
 
 export function createReasoningClient({ config = getAiConfig().reasoning } = {}) {
   return new OpenAI({ apiKey: config.apiKey, baseURL: config.baseUrl });
+}
+
+export function createQualifierModelClient({ config = getAiConfig().reasoning } = {}) {
+  const client = new OpenAI({ apiKey: config.apiKey, baseURL: config.baseUrl });
+  return {
+    model: config.model,
+    async evaluate({ requirement, evidence, context }) {
+      const completion = await client.chat.completions.parse({
+        model: config.model,
+        messages: [
+          { role: "system", content: QUALIFIER_SYSTEM_PROMPT },
+          { role: "user", content: buildQualifierPrompt(requirement, evidence, context) },
+        ],
+        response_format: zodResponseFormat(QualifierOutputSchema, "evidence_match"),
+      });
+      const message = completion.choices[0]?.message;
+      if (message?.refusal) throw new Error(`Qualifier refused the request: ${message.refusal}`);
+      if (!message?.parsed) throw new Error("Qualifier returned no structured output");
+      return QualifierOutputSchema.parse(message.parsed);
+    },
+  };
 }
 
 export function createEmbeddingClient({ config = getAiConfig() } = {}) {

@@ -86,6 +86,8 @@ Run deterministic post-checks: valid page number, non-empty excerpt, and excerpt
 
 ## 6. Implement qualification as evidence matching
 
+**Status: complete.** Phase B2 combines deterministic financial, date, document, reference, employee, and team checks with pgvector retrieval and constrained GPT-5.5 judgments. Results, blockers, assumptions, source IDs, and the final Go / No-Go decision are persisted and displayed in the compliance matrix.
+
 Match structured requirements against structured company data. Use ordinary code for numeric and date checks; use retrieval and the LLM for semantic similarity.
 
 Examples:
@@ -166,14 +168,14 @@ Add health checks and wait for dependencies rather than relying on startup timin
   - 14 team members with qualifications and certifications.
 - [x] REST API endpoints exposed for company knowledge (`GET /company`, `/company/profile`, `/company/documents`, `/company/references`, `/company/team`).
 
-### Milestone 2 — Decision support (Go / No-Go & Compliance Matrix) (In progress)
+### Milestone 2 — Decision support (Go / No-Go & Compliance Matrix) (Complete ✓)
 
 - [x] Extractor agent: parses tender pages with GPT-4.1 into structured requirements, retries invalid citations once, and deterministically verifies every accepted quotation against its source page.
 - [x] Analysis queue, audit runs, PostgreSQL requirement storage, API endpoints, and interactive requirements matrix with source-page navigation.
 - [x] OCR line-coordinate highlighting and audited human correction flow with automatic requirement reanalysis.
 - [x] Phase B1 company RAG: 47 attributable chunks indexed with `embedder-small-3` (512 dimensions), pgvector search, lexical boost, content-hash caching, API endpoints, and a search explorer in the web interface.
-- [ ] Qualifier agent: matches requirements against company evidence, calculates financial & date rules, flags blockers (e.g. expired CNSS attestation).
-- [ ] Go/No-Go decision engine and interactive compliance matrix in UI with 1-click citation navigation.
+- [x] Qualifier agent: matches requirements against company evidence, calculates financial & date rules, flags blockers (e.g. expired CNSS attestation).
+- [x] Go/No-Go decision engine and interactive compliance matrix in UI with 1-click tender citation navigation and company source IDs.
 
 ### Milestone 3 — Proposal workflow
 
@@ -213,7 +215,7 @@ Add health checks and wait for dependencies rather than relying on startup timin
 10. [x] Render the original PDF beside extracted requirements with synchronized 1-to-1 mirror inspection.
 11. [x] Dynamically seed company source data from `data/organizer/dataset/` into PostgreSQL (`pnpm db:seed`).
 12. [x] Build Extractor Agent with deterministic citation validation against page text.
-13. [ ] Build Qualifier Agent with company evidence matching and blocker detection (Go/No-Go).
-14. [ ] Integrate Requirements Compliance Matrix & Go/No-Go banner into the web interface.
+13. [x] Build Qualifier Agent with company evidence matching and blocker detection (Go/No-Go).
+14. [x] Integrate Requirements Compliance Matrix & Go/No-Go banner into the web interface.
 
 Once these tasks work, the project has a stable foundation for the agent graph.

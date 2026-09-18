@@ -40,6 +40,7 @@ export async function replaceRequirements(tenderId, requirements, pool = getPool
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
+    await client.query("DELETE FROM qualifications WHERE tender_id = $1", [tenderId]);
     await client.query("DELETE FROM requirements WHERE tender_id = $1", [tenderId]);
     for (const requirement of requirements) {
       await client.query(

@@ -1,0 +1,232 @@
+function normalize(value) {
+  return String(value || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[’']/g, " ")
+    .toLocaleLowerCase("fr")
+    .replace(/[^a-z0-9:.]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function source(kind, item, field) {
+  return {
+    kind,
+    id: item.id,
+    label: item.title || item.role || item.legalName || item.id,
+    ...(field ? { field } : {}),
+  };
+}
+
+function match(id, status, sources, reason, confidence, matchedValue) {
+  return { requirementId: id, status, sources, reason, confidence, matchedValue };
+}
+
+function parseFrenchNumber(raw) {
+  const compact = raw.replace(/\s/g, "").replace(/\.(?=\d{3}(?:\D|$))/g, "").replace(",", ".");
+  const value = Number(compact);
+  return Number.isFinite(value) ? value : null;
+}
+
+export function findSubmissionDate(requirements) {
+  for (const requirement of requirements) {
+    const text = normalize(requirement.statement);
+    if (!/(au plus tard|date limite|ouverture des plis|depot des offres)/.test(text)) continue;
+    const found = requirement.statement.match(/\b(\d{1,2})[/-](\d{1,2})[/-](20\d{2})\b/);
+    if (found) return `${found[3]}-${found[2].padStart(2, "0")}-${found[1].padStart(2, "0")}`;
+  }
+  return undefined;
+}
+
+function requiredAmount(text) {
+  const amounts = [...text.matchAll(/(\d[\d\s.,]*)\s*(?:mad|dirhams?)/gi)]
+    .map((item) => parseFrenchNumber(item[1]))
+    .filter((item) => item !== null);
+  return amounts.length ? Math.max(...amounts) : null;
+}
+
+function evaluateRevenue(requirement, profile) {
+  const text = normalize(requirement.statement);
+  if (!/(chiffre d affaires|revenu annuel)/.test(text)) return null;
+  if (!profile) return match(requirement.id, "unknown", [], "Le profil financier de l'entreprise est absent.", 1);
+  const threshold = requiredAmount(requirement.statement);
+  const revenues = Object.entries(profile.annualRevenueHtMad ?? {})
+    .sort(([a], [b]) => b.localeCompare(a))
+    .slice(0, /trois derniers|3 derniers/.test(text) ? 3 : undefined)
+    .map(([, value]) => Number(value))
+    .filter(Number.isFinite);
+  if (threshold === null || revenues.length === 0) {
+    return match(requirement.id, "needs_review", [source("company_profile", profile, "annualRevenueHtMad")], "Le chiffre d'affaires est disponible, mais le seuil ou la période n'a pas pu être interprété automatiquement.", 0.72);
+  }
+  const average = revenues.reduce((sum, value) => sum + value, 0) / revenues.length;
+  const satisfied = average > threshold;
+  return match(
+    requirement.id,
+    satisfied ? "satisfied" : "not_satisfied",
+    [source("company_profile", profile, "annualRevenueHtMad")],
+    `Moyenne calculée sur ${revenues.length} exercice(s): ${Math.round(average).toLocaleString("fr-FR")} MAD; seuil exigé: ${threshold.toLocaleString("fr-FR")} MAD.`,
+    0.99,
+    { averageAnnualRevenueHtMad: average, thresholdHtMad: threshold, yearsEvaluated: revenues.length },
+  );
+}
+
+function evaluateEmployees(requirement, profile) {
+  const text = normalize(requirement.statement);
+  if (!/(effectif|employes|personnes)/.test(text)) return null;
+  const found = text.match(/(?:au moins|minim(?:um|al)(?:e)?(?: de)?)\s+(\d+)\s+(?:personnes|employes)/);
+  if (!found) return null;
+  if (!profile) return match(requirement.id, "unknown", [], "L'effectif de l'entreprise est absent.", 1);
+  const minimum = Number(found[1]);
+  const satisfied = profile.employeeCount >= minimum;
+  return match(
+    requirement.id,
+    satisfied ? "satisfied" : "not_satisfied",
+    [source("company_profile", profile, "employeeCount")],
+    `Effectif déclaré: ${profile.employeeCount}; minimum exigé: ${minimum}. La pièce CNSS justificative reste à contrôler lors de la constitution du dossier.`,
+    0.96,
+    { employeeCount: profile.employeeCount, minimum },
+  );
+}
+
+const DOCUMENT_RULES = [
+  { pattern: /(?:cnss|securite sociale)/, type: "social_security_certificate", label: "attestation CNSS" },
+  { pattern: /attestation fiscale|situation fiscale/, type: "tax_certificate", label: "attestation fiscale" },
+  { pattern: /registre de commerce/, type: "commercial_register", label: "registre de commerce" },
+  { pattern: /responsabilite civile|assurance rc/, type: "professional_insurance", label: "assurance responsabilité civile" },
+  { pattern: /declaration sur l honneur/, type: "declaration_on_honour", label: "déclaration sur l'honneur" },
+];
+
+function evaluateDocument(requirement, documents, submissionDate) {
+  const text = normalize(requirement.statement);
+  const rules = DOCUMENT_RULES.filter((item) => item.pattern.test(text));
+  if (!rules.length) return null;
+  if (rules.length > 1) {
+    const found = rules.map((rule) => ({ rule, document: documents.find((item) => item.type === rule.type) }));
+    const missing = found.filter((item) => !item.document).map((item) => item.rule.label);
+    const sources = found.filter((item) => item.document).map((item) => source("company_document", item.document));
+    return match(
+      requirement.id,
+      missing.length ? "not_satisfied" : "satisfied",
+      sources,
+      missing.length
+        ? `Pièce(s) absente(s) du dossier entreprise: ${missing.join(", ")}.`
+        : `Les ${rules.length} pièces administratives détectées sont disponibles dans les sources entreprise.`,
+      0.97,
+      { requiredDocumentTypes: rules.map((item) => item.type), missingDocumentTypes: missing },
+    );
+  }
+  const [rule] = rules;
+  const candidates = documents.filter((document) => document.type === rule.type);
+  if (!candidates.length) {
+    return match(requirement.id, "not_satisfied", [], `Aucune ${rule.label} n'est disponible dans les sources entreprise.`, 0.99);
+  }
+  const document = candidates[0];
+  const sources = [source("company_document", document)];
+  if (document.status === "missing" || document.status === "expired") {
+    return match(requirement.id, "not_satisfied", sources, `${document.title} est marquée ${document.status}.`, 0.99, { status: document.status });
+  }
+  if (/valid|moins de trois mois|delivree depuis/.test(text)) {
+    if (!submissionDate || !document.expiresAt) {
+      return match(requirement.id, "needs_review", sources, `La validité de ${document.title} ne peut pas être calculée sans date limite et date d'expiration complètes.`, 0.86);
+    }
+    const valid = document.expiresAt >= submissionDate;
+    return match(
+      requirement.id,
+      valid ? "satisfied" : "not_satisfied",
+      sources,
+      `${document.title} expire le ${document.expiresAt}; date limite du marché: ${submissionDate}.`,
+      0.99,
+      { expiresAt: document.expiresAt, submissionDate },
+    );
+  }
+  return match(requirement.id, "satisfied", sources, `${document.title} est disponible dans le dossier entreprise.`, 0.96, { status: document.status });
+}
+
+function evaluateCertification(requirement, profile, documents, submissionDate) {
+  const text = normalize(requirement.statement);
+  const iso = text.match(/iso\s*(\d{4,5})(?::(\d{4}))?/);
+  const generic = text.match(/certification\s+([a-z0-9-]+)/);
+  if (!iso && !generic) return null;
+  const requested = iso ? `iso ${iso[1]}${iso[2] ? `:${iso[2]}` : ""}` : generic[1];
+  const profileCert = (profile?.certifications ?? []).find((item) => normalize(item).includes(normalize(requested)));
+  const document = documents.find((item) => item.type === "certification" && normalize(`${item.title} ${item.extractedText}`).includes(normalize(requested)));
+  const sources = [
+    ...(profileCert ? [source("company_profile", profile, "certifications")] : []),
+    ...(document ? [source("company_document", document)] : []),
+  ];
+  if (!sources.length) return match(requirement.id, "not_satisfied", [], `La certification ${requested.toUpperCase()} n'est pas présente dans les sources entreprise.`, 0.98);
+  if (/valid/.test(text) && document?.expiresAt && submissionDate && document.expiresAt < submissionDate) {
+    return match(requirement.id, "not_satisfied", sources, `Le certificat ${requested.toUpperCase()} expire le ${document.expiresAt}, avant la date limite ${submissionDate}.`, 0.99);
+  }
+  if (/valid/.test(text) && !document) {
+    return match(requirement.id, "needs_review", sources, `${requested.toUpperCase()} est déclarée dans le profil, mais le certificat daté n'est pas disponible pour vérifier sa validité.`, 0.92);
+  }
+  return match(requirement.id, "satisfied", sources, `${requested.toUpperCase()} est présente dans les sources entreprise.`, 0.97);
+}
+
+function evaluateReferences(requirement, references, submissionDate) {
+  const text = normalize(requirement.statement);
+  if (!/reference/.test(text)) return null;
+  const countFound = text.match(/(?:au moins|minim(?:um|al)(?:e)?(?: de)?)\s+(\d+)\s+references?/);
+  if (!countFound) return null;
+  const minimum = Number(countFound[1]);
+  const sectorFound = text.match(/secteur\s+([a-z-]+)/);
+  const sector = sectorFound?.[1];
+  const yearsFound = text.match(/(?:cinq|5|trois|3)\s+dernieres annees/);
+  const windowYears = yearsFound ? (/cinq|5/.test(yearsFound[0]) ? 5 : 3) : null;
+  const deadlineYear = Number((submissionDate ?? new Date().toISOString()).slice(0, 4));
+  const eligible = references.filter((reference) => {
+    const searchable = normalize(`${reference.sector} ${reference.title} ${reference.description} ${(reference.keywords ?? []).join(" ")}`);
+    if (sector && !searchable.includes(sector)) return false;
+    if (windowYears && reference.startYear < deadlineYear - windowYears) return false;
+    if (/attestation de bonne execution/.test(text) && !reference.hasCompletionCertificate) return false;
+    return true;
+  });
+  const satisfied = eligible.length >= minimum;
+  return match(
+    requirement.id,
+    satisfied ? "satisfied" : "not_satisfied",
+    eligible.map((item) => source("reference_project", item)),
+    `${eligible.length} référence(s) vérifiable(s) correspondent aux filtres calculés; minimum exigé: ${minimum}${sector ? `; secteur: ${sector}` : ""}.`,
+    0.97,
+    { count: eligible.length, minimum, sector, windowYears },
+  );
+}
+
+function roleTokens(role) {
+  return normalize(role).split(" ").filter((token) => token.length > 3 && !["ingenieur", "senior", "expert"].includes(token));
+}
+
+function evaluateTeam(requirement, team) {
+  const text = normalize(requirement.statement);
+  if (requirement.category !== "team") return null;
+  const yearsFound = text.match(/(?:au moins\s+)?(\d+)\s+annees?\s+d experience/);
+  const years = yearsFound ? Number(yearsFound[1]) : null;
+  const knownRoles = ["chef de projet", "architecte technique", "ingenieur qualite", "ingenieur de developpement", "consultant", "expert"];
+  const requestedRole = knownRoles.find((role) => text.includes(role));
+  if (!requestedRole || years === null) return null;
+  const tokens = roleTokens(requestedRole);
+  const eligible = team.filter((member) => {
+    const memberRole = normalize(member.role);
+    return tokens.every((token) => memberRole.includes(token)) && member.yearsExperience >= years;
+  });
+  return match(
+    requirement.id,
+    eligible.length ? "satisfied" : "not_satisfied",
+    eligible.map((item) => source("team_member", item)),
+    eligible.length
+      ? `${eligible.length} profil(s) ${requestedRole} possèdent au moins ${years} années d'expérience.`
+      : `Aucun profil ${requestedRole} ne prouve au moins ${years} années d'expérience.`,
+    0.96,
+    { eligibleCount: eligible.length, role: requestedRole, minimumYearsExperience: years },
+  );
+}
+
+export function evaluateDeterministicRequirement(requirement, company, context = {}) {
+  return evaluateRevenue(requirement, company.profile)
+    ?? evaluateEmployees(requirement, company.profile)
+    ?? evaluateCertification(requirement, company.profile, company.documents, context.submissionDate)
+    ?? evaluateDocument(requirement, company.documents, context.submissionDate)
+    ?? evaluateReferences(requirement, company.references, context.submissionDate)
+    ?? evaluateTeam(requirement, company.team);
+}

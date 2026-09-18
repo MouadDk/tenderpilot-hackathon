@@ -6,9 +6,11 @@ import { createCompanyService } from "./services/company.js";
 import { createTenderService } from "./services/tenders.js";
 import { createAnalysisService } from "./services/analysis.js";
 import { createKnowledgeService } from "./services/knowledge.js";
+import { createQualificationService } from "./services/qualification.js";
 
 export const EXTRACTION_QUEUE = "tender-extraction";
 export const ANALYSIS_QUEUE = "tender-analysis";
+export const QUALIFICATION_QUEUE = "tender-qualification";
 
 export function createApiInfrastructure() {
   const pool = getPool();
@@ -24,6 +26,7 @@ export function createApiInfrastructure() {
   queueRedis.on("error", () => {});
   const queue = new Queue(EXTRACTION_QUEUE, { connection: queueRedis });
   const analysisQueue = new Queue(ANALYSIS_QUEUE, { connection: queueRedis });
+  const qualificationQueue = new Queue(QUALIFICATION_QUEUE, { connection: queueRedis });
   const workspaceRoot = fileURLToPath(new URL("../../../", import.meta.url));
   const uploadDirectory = process.env.UPLOAD_DIR || "data/uploads";
   const ocrServiceUrl = process.env.OCR_SERVICE_URL || "http://localhost:8081";
@@ -49,9 +52,11 @@ export function createApiInfrastructure() {
     companyService: createCompanyService({ pool }),
     analysisService: createAnalysisService({ pool, queue: analysisQueue }),
     knowledgeService: createKnowledgeService({ pool }),
+    qualificationService: createQualificationService({ pool, queue: qualificationQueue }),
     async close() {
       await queue.close();
       await analysisQueue.close();
+      await qualificationQueue.close();
       queueRedis.disconnect();
       if (redis.status !== "end") redis.disconnect();
       await pool.end();

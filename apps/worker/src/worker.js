@@ -6,19 +6,25 @@ import IORedis from "ioredis";
 import {
   completeExtractionRun,
   completeLlmRun,
+  completeQualificationRun,
   createExtractionRun,
   createLlmRun,
+  createQualificationRun,
   findTenderById,
   getPool,
   listTenderPages,
+  listRequirements,
   replaceTenderPages,
   replaceRequirements,
+  saveQualification,
   updateTenderStatus,
 } from "@tenderpilot/database";
 import {
   EXTRACTOR_PROMPT_VERSION,
   createExtractorModelClient,
   extractTenderRequirements,
+  QUALIFIER_PROMPT_VERSION,
+  qualifyTender,
 } from "@tenderpilot/agents";
 import {
   DOCUMENT_PROCESSOR_VERSION,
@@ -28,6 +34,7 @@ import {
 
 export const EXTRACTION_QUEUE = "tender-extraction";
 export const ANALYSIS_QUEUE = "tender-analysis";
+export const QUALIFICATION_QUEUE = "tender-qualification";
 
 export function startWorker() {
   const redisUrl = process.env.REDIS_URL || "redis://localhost:6379";
@@ -180,11 +187,60 @@ export function startWorker() {
     console.error(`Analysis job ${job?.id ?? "unknown"} failed`, error.message);
   });
 
+  const qualificationWorker = new Worker(
+    QUALIFICATION_QUEUE,
+    async (job) => {
+      const { tenderId } = job.data;
+      const [tender, requirements] = await Promise.all([
+        findTenderById(tenderId, pool),
+        listRequirements(tenderId, pool),
+      ]);
+      if (!tender) throw new Error(`Tender ${tenderId} was not found`);
+      if (!requirements.length) throw new Error(`Tender ${tenderId} has no extracted requirements`);
+      const runId = randomUUID();
+      await createQualificationRun({
+        id: runId,
+        tenderId,
+        model: process.env.LLM_MODEL || "unconfigured",
+        promptVersion: QUALIFIER_PROMPT_VERSION,
+        requirementsTotal: requirements.length,
+      }, pool);
+      try {
+        const result = await qualifyTender({ tenderId, requirements, pool });
+        await saveQualification(result.qualification, pool);
+        await completeQualificationRun(runId, {
+          qualificationId: result.qualification.id,
+          status: result.qualification.decision === "needs_review" ? "needs_review" : "completed",
+          deterministicMatches: result.deterministicMatches,
+          semanticMatches: result.semanticMatches,
+        }, pool);
+        return {
+          tenderId,
+          decision: result.qualification.decision,
+          score: result.qualification.score,
+          blockers: result.qualification.blockerRequirementIds.length,
+        };
+      } catch (error) {
+        await completeQualificationRun(runId, { status: "failed", errorMessage: error.message }, pool);
+        throw error;
+      }
+    },
+    { connection, concurrency: 1 },
+  );
+
+  qualificationWorker.on("completed", (job, result) => {
+    console.log(`Qualification job ${job.id} completed`, result);
+  });
+  qualificationWorker.on("failed", (job, error) => {
+    console.error(`Qualification job ${job?.id ?? "unknown"} failed`, error.message);
+  });
+
   return {
     worker,
     analysisWorker,
+    qualificationWorker,
     async close() {
-      await Promise.all([worker.close(), analysisWorker.close()]);
+      await Promise.all([worker.close(), analysisWorker.close(), qualificationWorker.close()]);
       connection.disconnect();
     },
   };
