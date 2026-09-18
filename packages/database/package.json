@@ -5,7 +5,7 @@
   "type": "module",
   "exports": "./src/index.js",
   "scripts": {
-    "check": "node --check src/index.js && node --check src/client.js && node --check src/migrate.js && node --check src/repositories/tenders.js && node --check src/repositories/company.js && node --check src/repositories/analysis.js && node --check src/repositories/knowledge.js && node --check src/repositories/qualifications.js && node --check src/seed.js",
+    "check": "node --check src/index.js && node --check src/client.js && node --check src/migrate.js && node --check src/repositories/tenders.js && node --check src/repositories/company.js && node --check src/repositories/analysis.js && node --check src/repositories/knowledge.js && node --check src/repositories/qualifications.js && node --check src/repositories/proposals.js && node --check src/seed.js",
     "test": "node --test",
     "db:migrate": "node --env-file=../../.env src/migrate.js",
     "db:seed": "node --env-file=../../.env src/seed.js"

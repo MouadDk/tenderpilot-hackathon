@@ -10,13 +10,17 @@ export const ProposalSectionSchema = z
   .object({
     id: EntityIdSchema,
     proposalId: EntityIdSchema,
+    sectionKey: z.string().trim().min(1).regex(/^[a-z_]+$/),
     title: NonEmptyTextSchema,
     order: z.number().int().nonnegative(),
     content: z.string(),
     status: z.enum(["generated", "needs_review", "approved", "rejected"]),
     requirementIds: z.array(EntityIdSchema).default([]),
     evidenceSources: z.array(InternalSourceSchema).default([]),
+    missingItems: z.array(NonEmptyTextSchema).default([]),
+    warnings: z.array(NonEmptyTextSchema).default([]),
     lastEditedBy: z.enum(["agent", "human"]),
+    version: z.number().int().positive().default(1),
     updatedAt: IsoDateTimeSchema,
   })
   .strict();

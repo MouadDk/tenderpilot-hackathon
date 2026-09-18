@@ -8,6 +8,7 @@ import {
 import { getAiConfig } from "./config.js";
 import { buildExtractorUserPrompt, EXTRACTOR_SYSTEM_PROMPT } from "./extractor-prompt.js";
 import { buildQualifierPrompt, QUALIFIER_SYSTEM_PROMPT } from "./qualifier-prompt.js";
+import { buildWriterUserPrompt, WRITER_SYSTEM_PROMPT } from "./writer-prompt.js";
 
 const ExtractedRequirementSchema = z.object({
   statement: z.string(),
@@ -60,6 +61,44 @@ export function createExtractorModelClient({ config = getAiConfig().extractor } 
         model: completion.model || config.deployment,
         usage: completion.usage ?? null,
       };
+    },
+  };
+}
+
+export const WriterOutputSchema = z.object({
+  paragraphs: z.array(z.object({
+    text: z.string(),
+    sourceIds: z.array(z.string()),
+  })),
+  addressedRequirementIds: z.array(z.string()),
+  missingItems: z.array(z.string()),
+});
+
+export function createWriterModelClient({ config = getAiConfig().extractor } = {}) {
+  const client = new AzureOpenAI({
+    apiKey: config.apiKey,
+    endpoint: config.endpoint,
+    apiVersion: config.apiVersion,
+    deployment: config.deployment,
+  });
+
+  return {
+    model: config.deployment,
+    async draft({ input, feedback = "" }) {
+      const completion = await client.chat.completions.parse({
+        model: config.deployment,
+        messages: [
+          { role: "system", content: WRITER_SYSTEM_PROMPT },
+          { role: "user", content: buildWriterUserPrompt(input, feedback) },
+        ],
+        response_format: zodResponseFormat(WriterOutputSchema, "proposal_section"),
+        max_tokens: Math.min(config.maxTokens, 6000),
+        temperature: 0.2,
+      });
+      const message = completion.choices[0]?.message;
+      if (message?.refusal) throw new Error(`Writer refused the request: ${message.refusal}`);
+      if (!message?.parsed) throw new Error("Writer returned no structured output");
+      return WriterOutputSchema.parse(message.parsed);
     },
   };
 }

@@ -1,0 +1,81 @@
+# AI Phase C — Writer Workflow
+
+## What Phase C achieves
+
+The Writer agent drafts the *mémoire technique* of a qualified tender, section by section. Every fact about the company points to a real source (profile, reference, CV, or past proposal). When evidence is missing, the Writer writes an explicit `[À COMPLÉTER : …]` marker instead of inventing content, and the section waits for a human.
+
+## How information moves
+
+```mermaid
+flowchart TD
+    Q[(Qualification: decision go)] --> P[Section plan, fixed in code]
+    R[(Requirements)] --> P
+    P --> E[Evidence per section, gathered in code]
+    C[(Profile, references, CVs)] --> E
+    K[(RAG: past proposals only)] --> E
+    S[Staffing plan: CVs assigned to each required profile] --> E
+    H[(Human edits and approved sections)] --> D
+    E --> D[GPT-4.1 draft: paragraphs + sourceIds + missingItems]
+    D --> V{Validator}
+    V -->|violations, first attempt| D
+    V -->|valid| G[(proposal_sections: generated)]
+    V -->|still invalid or missing items| N[(proposal_sections: needs_review)]
+```
+
+## The seven sections
+
+The structure follows what tenders ask for in the technical file (mémoire, références, CV, planning) and what the scoring grid rewards (méthodologie / PAQ, équipe, références):
+
+1. Compréhension du besoin et engagements
+2. Méthodologie et organisation du projet
+3. Plan d'assurance qualité
+4. Équipe proposée
+5. Références similaires
+6. Planning d'exécution
+7. Moyens matériels et logiciels
+
+Each requirement is routed to one section in code. Submission documents, revenue, and headcount conditions are not rewritten in the proposal.
+
+## Guardrails
+
+| Guardrail | Where |
+| --- | --- |
+| Facts come from the database; RAG only supplies past-proposal passages | `writer-sections.js` |
+| The team section receives a staffing plan computed in code (required profiles, assigned CVs, shortfall) and only the assigned CVs | `writer-sections.js`, `qualification-rules.js` |
+| Cited sources must belong to the section's evidence | `writer-validator.js` |
+| Every factual number must appear in the cited sources, the requirements, or the tender object | `writer-validator.js` |
+| A certification must be proven by a cited source | `writer-validator.js` |
+| No claim that an administrative attestation is valid | `writer-validator.js` |
+| No internal identifier (REF-, CV-, DOC-) in the text | `writer-validator.js` |
+| A known gap (Qualifier `not_satisfied` or staffing shortfall) must be flagged with `[À COMPLÉTER]`, and no blanket "we meet everything" claim is allowed | `writer-validator.js` |
+| One correction attempt with the violations as feedback, then `needs_review` | `writer.js` (LangGraph) |
+| A section edited by a human or approved is never overwritten by a full regeneration; the check is enforced in SQL | `proposals.js` repository |
+| An explicit regeneration keeps the previous text in `human_revisions` | `proposals.js` repository |
+| Human corrections and approved sections are passed to the following sections | `writer.js` |
+
+## API
+
+| Endpoint | Purpose |
+| --- | --- |
+| `POST /tenders/:id/proposal` | Queue the Writer. A non-Go tender requires `{ "force": true }`. |
+| `GET /tenders/:id/proposal` | Proposal, sections, revisions, run audit, and queue state. |
+| `PATCH /proposal-sections/:id` | Save a human edit (`content`, optional `instruction`). |
+| `POST /proposal-sections/:id/approve` | Approve a section. Agent sections with validator warnings must be edited first. |
+| `POST /proposal-sections/:id/reopen` | Return an approved section to review. |
+| `POST /proposal-sections/:id/regenerate` | Rewrite one section with an optional instruction. |
+
+## Verified on AO-2026-004 (scanned tender, Go)
+
+- 7 sections generated with GPT-4.1, no validator warning left.
+- Team: exactly the 5 CVs assigned by the staffing plan, and `[À COMPLÉTER : 1 ingénieur de développement supplémentaire (6 ans d'expérience minimale)]` for the missing developer.
+- No attestation called valid, no ISO 45001 or ISO 22301 claim, no internal identifier, no blanket compliance claim.
+- A human edit on the team section survived a full regeneration (6 generated, 1 protected).
+
+## How to test locally
+
+```powershell
+pnpm dev:api
+pnpm dev:worker
+```
+
+Qualify a tender until it is Go, then call `POST /tenders/:id/proposal` and read the result with `GET /tenders/:id/proposal`. The review screen and DOCX export are the next steps.

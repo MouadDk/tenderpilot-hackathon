@@ -7,9 +7,11 @@ import {
   completeExtractionRun,
   completeLlmRun,
   completeQualificationRun,
+  completeWriterRun,
   createExtractionRun,
   createLlmRun,
   createQualificationRun,
+  createWriterRun,
   findTenderById,
   getPool,
   listTenderPages,
@@ -25,6 +27,9 @@ import {
   extractTenderRequirements,
   QUALIFIER_PROMPT_VERSION,
   qualifyTender,
+  WRITER_PROMPT_VERSION,
+  generateProposal,
+  regenerateSection,
 } from "@tenderpilot/agents";
 import {
   DOCUMENT_PROCESSOR_VERSION,
@@ -35,6 +40,7 @@ import {
 export const EXTRACTION_QUEUE = "tender-extraction";
 export const ANALYSIS_QUEUE = "tender-analysis";
 export const QUALIFICATION_QUEUE = "tender-qualification";
+export const WRITER_QUEUE = "proposal-writer";
 
 export function startWorker() {
   const redisUrl = process.env.REDIS_URL || "redis://localhost:6379";
@@ -235,12 +241,64 @@ export function startWorker() {
     console.error(`Qualification job ${job?.id ?? "unknown"} failed`, error.message);
   });
 
+  const writerWorker = new Worker(
+    WRITER_QUEUE,
+    async (job) => {
+      if (job.name === "regenerate-section") {
+        const section = await regenerateSection({
+          sectionId: job.data.sectionId,
+          instruction: job.data.instruction,
+          pool,
+        });
+        return { sectionId: job.data.sectionId, status: section?.status };
+      }
+
+      const { tenderId, force } = job.data;
+      const runId = randomUUID();
+      await createWriterRun({
+        id: runId,
+        tenderId,
+        model: process.env.AZURE_OPENAI_DEPLOYMENT_NAME || "unconfigured",
+        promptVersion: WRITER_PROMPT_VERSION,
+      }, pool);
+      try {
+        const result = await generateProposal({ tenderId, force, pool });
+        const needsReview = result.sections.some((item) => item.status === "needs_review");
+        await completeWriterRun(runId, {
+          proposalId: result.proposal.id,
+          status: needsReview ? "needs_review" : "completed",
+          sectionsTotal: result.sectionsTotal,
+          sectionsGenerated: result.sectionsGenerated,
+          sectionsProtected: result.sectionsProtected,
+          warnings: result.warnings,
+        }, pool);
+        return {
+          tenderId,
+          sectionsGenerated: result.sectionsGenerated,
+          sectionsProtected: result.sectionsProtected,
+        };
+      } catch (error) {
+        await completeWriterRun(runId, { status: "failed", errorMessage: error.message }, pool);
+        throw error;
+      }
+    },
+    { connection, concurrency: 1 },
+  );
+
+  writerWorker.on("completed", (job, result) => {
+    console.log(`Writer job ${job.id} completed`, result);
+  });
+  writerWorker.on("failed", (job, error) => {
+    console.error(`Writer job ${job?.id ?? "unknown"} failed`, error.message);
+  });
+
   return {
     worker,
     analysisWorker,
     qualificationWorker,
+    writerWorker,
     async close() {
-      await Promise.all([worker.close(), analysisWorker.close(), qualificationWorker.close()]);
+      await Promise.all([worker.close(), analysisWorker.close(), qualificationWorker.close(), writerWorker.close()]);
       connection.disconnect();
     },
   };

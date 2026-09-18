@@ -7,10 +7,12 @@ import { createTenderService } from "./services/tenders.js";
 import { createAnalysisService } from "./services/analysis.js";
 import { createKnowledgeService } from "./services/knowledge.js";
 import { createQualificationService } from "./services/qualification.js";
+import { createProposalService } from "./services/proposals.js";
 
 export const EXTRACTION_QUEUE = "tender-extraction";
 export const ANALYSIS_QUEUE = "tender-analysis";
 export const QUALIFICATION_QUEUE = "tender-qualification";
+export const WRITER_QUEUE = "proposal-writer";
 
 export function createApiInfrastructure() {
   const pool = getPool();
@@ -27,6 +29,7 @@ export function createApiInfrastructure() {
   const queue = new Queue(EXTRACTION_QUEUE, { connection: queueRedis });
   const analysisQueue = new Queue(ANALYSIS_QUEUE, { connection: queueRedis });
   const qualificationQueue = new Queue(QUALIFICATION_QUEUE, { connection: queueRedis });
+  const writerQueue = new Queue(WRITER_QUEUE, { connection: queueRedis });
   const workspaceRoot = fileURLToPath(new URL("../../../", import.meta.url));
   const uploadDirectory = process.env.UPLOAD_DIR || "data/uploads";
   const ocrServiceUrl = process.env.OCR_SERVICE_URL || "http://localhost:8081";
@@ -53,10 +56,12 @@ export function createApiInfrastructure() {
     analysisService: createAnalysisService({ pool, queue: analysisQueue }),
     knowledgeService: createKnowledgeService({ pool }),
     qualificationService: createQualificationService({ pool, queue: qualificationQueue }),
+    proposalService: createProposalService({ pool, queue: writerQueue }),
     async close() {
       await queue.close();
       await analysisQueue.close();
       await qualificationQueue.close();
+      await writerQueue.close();
       queueRedis.disconnect();
       if (redis.status !== "end") redis.disconnect();
       await pool.end();

@@ -332,9 +332,85 @@ function roleTokens(role) {
   return normalize(role).split(" ").filter((token) => token.length > 3 && !["ingenieur", "senior", "expert"].includes(token));
 }
 
+const COUNT_WORDS = { un: 1, une: 1, deux: 2, trois: 3, quatre: 4, cinq: 5, six: 6, sept: 7, huit: 8 };
+const ROLE_STOP_WORDS = new Set(["de", "d", "du", "des", "la", "le", "l", "en"]);
+
+function roleWords(role) {
+  return String(role || "")
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLocaleLowerCase("fr")
+    .split(/[^a-z]+/)
+    .filter((word) => word && !ROLE_STOP_WORDS.has(word))
+    .map((word) => word.replace(/s$/, ""));
+}
+
+/**
+ * Reads a minimum team composition such as "1 chef de projet (10 ans), 3 ingénieurs de
+ * développement (4 ans)" into structured profiles.
+ */
+export function parseTeamComposition(statement) {
+  const text = String(statement || "")
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/[’']/g, " ")
+    .toLocaleLowerCase("fr");
+  const profiles = [];
+  const pattern = /\b(\d+|un|une|deux|trois|quatre|cinq|six|sept|huit)\s+([a-z][a-z ]*?)\s*(?:\(\s*|,?\s*(?:avec|ayant)\s+(?:au moins\s+)?)(\d+)\s*ans/g;
+  for (const found of text.matchAll(pattern)) {
+    let count = /^\d+$/.test(found[1]) ? Number(found[1]) : COUNT_WORDS[found[1]];
+    let role = found[2].trim();
+    // "une équipe composée au minimum d'un chef de projet": the profile follows "d'un".
+    const nested = role.match(/(?:^|\s)d (un|une)\s+(.+)$/);
+    if (nested) {
+      count = 1;
+      role = nested[2];
+    }
+    if (count && roleWords(role).length) profiles.push({ role, count, minimumYears: Number(found[3]) });
+  }
+  return profiles;
+}
+
+/** Assigns real CVs to each required profile, most experienced first, without reuse. */
+export function planStaffing(composition, team) {
+  const used = new Set();
+  return composition.map((profile) => {
+    const words = roleWords(profile.role);
+    const candidates = team
+      .filter((member) => !used.has(member.id))
+      .filter((member) => {
+        const memberWords = new Set(roleWords(member.role));
+        return words.every((word) => memberWords.has(word)) && member.yearsExperience >= profile.minimumYears;
+      })
+      .sort((left, right) => right.yearsExperience - left.yearsExperience)
+      .slice(0, profile.count);
+    candidates.forEach((member) => used.add(member.id));
+    return { ...profile, assigned: candidates, shortfall: profile.count - candidates.length };
+  });
+}
+
+function evaluateTeamComposition(requirement, team) {
+  const composition = parseTeamComposition(requirement.statement);
+  if (composition.length < 2) return null;
+  const plan = planStaffing(composition, team);
+  const gaps = plan.filter((item) => item.shortfall > 0);
+  return match(
+    requirement.id,
+    gaps.length ? "not_satisfied" : "satisfied",
+    plan.flatMap((item) => item.assigned.map((member) => source("team_member", member))),
+    gaps.length
+      ? `Composition incomplète: ${gaps.map((item) => `${item.shortfall} ${item.role} (${item.minimumYears} ans) manquant(s)`).join("; ")}.`
+      : `Les ${plan.reduce((total, item) => total + item.count, 0)} profils exigés sont couverts par des CV distincts.`,
+    0.97,
+    { staffingPlan: plan.map(({ assigned, ...item }) => ({ ...item, assignedIds: assigned.map((member) => member.id) })) },
+  );
+}
+
 function evaluateTeam(requirement, team) {
   const text = normalize(requirement.statement);
   if (requirement.category !== "team") return null;
+  const composition = evaluateTeamComposition(requirement, team);
+  if (composition) return composition;
   const yearsFound = text.match(/(?:au moins\s+)?(\d+)\s+(?:annees?|ans)\s+d experience/);
   const years = yearsFound ? Number(yearsFound[1]) : null;
   const knownRoles = ["chef de projet", "architecte technique", "ingenieur qualite", "ingenieur de developpement", "consultant", "expert"];
