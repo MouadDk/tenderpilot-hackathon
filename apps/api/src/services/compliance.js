@@ -26,7 +26,7 @@ export function createComplianceService({ pool, queue }) {
       findLatestComplianceRun(tenderId, pool),
       jobState(queue, `compliance-${tenderId}`),
     ]);
-    const queueStatus = await liveQueueStatus(ownStatus, tenderId, pool);
+    const queueStatus = await liveQueueStatus(ownStatus, tenderId, pool, run);
     const [sections, findings] = proposal
       ? await Promise.all([listProposalSections(proposal.id, pool), listComplianceFindings(proposal.id, pool)])
       : [[], []];

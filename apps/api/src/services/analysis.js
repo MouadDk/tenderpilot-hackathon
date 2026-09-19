@@ -61,7 +61,7 @@ export function createAnalysisService({ pool, queue }) {
         if (["waiting", "delayed", "prioritized"].includes(jobState)) queueStatus = "queued";
         if (jobState === "active") queueStatus = "running";
       }
-      queueStatus = await liveQueueStatus(queueStatus, tenderId, pool);
+      queueStatus = await liveQueueStatus(queueStatus, tenderId, pool, run);
       return { tenderId, queueStatus, run: effectiveRun(run, queueStatus), requirements };
     },
 

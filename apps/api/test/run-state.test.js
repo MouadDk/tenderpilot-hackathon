@@ -25,11 +25,16 @@ function poolWithPipeline(status) {
 }
 
 test("a step run by the Orchestrator is alive while the analysis runs", async () => {
-  assert.equal(await liveQueueStatus(null, "t", poolWithPipeline("running")), "running");
-  assert.equal(await liveQueueStatus(null, "t", poolWithPipeline("queued")), "running");
-  assert.equal(await liveQueueStatus(null, "t", poolWithPipeline("waiting_human")), null);
-  assert.equal(await liveQueueStatus(null, "t", poolWithPipeline(null)), null);
-  assert.equal(await liveQueueStatus("queued", "t", poolWithPipeline(null)), "queued");
   const running = { id: "r", status: "running" };
-  assert.equal(effectiveRun(running, await liveQueueStatus(null, "t", poolWithPipeline("running"))).status, "running");
+  assert.equal(await liveQueueStatus(null, "t", poolWithPipeline("running"), running), "running");
+  assert.equal(await liveQueueStatus(null, "t", poolWithPipeline("queued"), running), "running");
+  assert.equal(await liveQueueStatus(null, "t", poolWithPipeline("waiting_human"), running), null);
+  assert.equal(await liveQueueStatus(null, "t", poolWithPipeline(null), running), null);
+  assert.equal(await liveQueueStatus("queued", "t", poolWithPipeline(null), running), "queued");
+  assert.equal(effectiveRun(running, await liveQueueStatus(null, "t", poolWithPipeline("running"), running)).status, "running");
+});
+
+test("a finished step shows its results while later steps of the analysis still run", async () => {
+  const finished = { id: "r", status: "completed" };
+  assert.equal(await liveQueueStatus(null, "t", poolWithPipeline("running"), finished), null);
 });

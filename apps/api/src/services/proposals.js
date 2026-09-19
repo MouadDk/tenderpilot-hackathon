@@ -44,7 +44,7 @@ export function createProposalService({ pool, queue }) {
         findLatestWriterRun(tenderId, pool),
         jobState(queue, `write-proposal-${tenderId}`),
       ]);
-      const queueStatus = await liveQueueStatus(ownStatus, tenderId, pool);
+      const queueStatus = await liveQueueStatus(ownStatus, tenderId, pool, run);
       const currentRun = effectiveRun(run, queueStatus);
       if (!proposal) return { tenderId, queueStatus, run: currentRun, proposal: null, sections: [], revisions: [] };
       const [sections, revisions, finalVersion] = await Promise.all([

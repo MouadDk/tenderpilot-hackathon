@@ -50,7 +50,7 @@ export function createQualificationService({ pool, queue }) {
         if (["waiting", "delayed", "prioritized"].includes(state)) queueStatus = "queued";
         if (state === "active") queueStatus = "running";
       }
-      queueStatus = await liveQueueStatus(queueStatus, tenderId, pool);
+      queueStatus = await liveQueueStatus(queueStatus, tenderId, pool, run);
       return { tenderId, queueStatus, run: effectiveRun(run, queueStatus), qualification, requirements };
     },
   };

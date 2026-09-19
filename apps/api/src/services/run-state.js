@@ -4,10 +4,12 @@ export const INTERRUPTED_RUN_MESSAGE = "Étape interrompue : le worker s'est arr
 
 /**
  * A step run by the Orchestrator lives inside the Orchestrator's job, not in the agent's
- * own queue: while an analysis is queued or running for the tender, the step is alive.
+ * own queue. Only a step whose own run is still running is alive while the analysis goes
+ * on: a finished step shows its results even if later steps are still running.
  */
-export async function liveQueueStatus(queueStatus, tenderId, pool) {
+export async function liveQueueStatus(queueStatus, tenderId, pool, run) {
   if (queueStatus) return queueStatus;
+  if (run?.status !== "running") return null;
   const pipeline = await findActivePipelineRun(tenderId, pool);
   return pipeline && ["queued", "running"].includes(pipeline.status) ? "running" : null;
 }
