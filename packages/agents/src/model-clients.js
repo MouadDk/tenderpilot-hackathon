@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import OpenAI, { AzureOpenAI } from "openai";
 import { z } from "zod";
 import { zodResponseFormat } from "openai/helpers/zod";
@@ -6,8 +7,8 @@ import {
   RequirementSeveritySchema,
 } from "@tenderpilot/contracts";
 import { getAiConfig } from "./config.js";
-import { buildExtractorUserPrompt, EXTRACTOR_SYSTEM_PROMPT } from "./extractor-prompt.js";
-import { buildQualifierPrompt, QUALIFIER_SYSTEM_PROMPT } from "./qualifier-prompt.js";
+import { buildExtractorUserPrompt, EXTRACTOR_PROMPT_VERSION, EXTRACTOR_SYSTEM_PROMPT } from "./extractor-prompt.js";
+import { buildQualifierPrompt, QUALIFIER_PROMPT_VERSION, QUALIFIER_SYSTEM_PROMPT } from "./qualifier-prompt.js";
 import { buildWriterUserPrompt, WRITER_SYSTEM_PROMPT } from "./writer-prompt.js";
 import { buildComplianceUserPrompt, COMPLIANCE_SYSTEM_PROMPT } from "./compliance-prompt.js";
 
@@ -33,7 +34,24 @@ const QualifierOutputSchema = z.object({
   confidence: z.number().min(0).max(1),
 });
 
-export function createExtractorModelClient({ config = getAiConfig().extractor } = {}) {
+/**
+ * Redis cache of LLM answers (cahier, stack: « cache des appels LLM »). Only for calls whose
+ * answer depends on nothing but their input (Extractor, Qualifier): the key is the model,
+ * the prompt version and the exact messages, so any change in the document, the evidence
+ * or the prompt misses the cache. The Writer is never cached: a regeneration must be new.
+ * A cache failure never fails the call.
+ */
+export async function cachedLlmCall(cache, keyParts, compute) {
+  if (!cache) return compute();
+  const key = `llm:${createHash("sha256").update(JSON.stringify(keyParts)).digest("hex")}`;
+  const hit = await cache.get(key).catch(() => null);
+  if (hit) return hit;
+  const value = await compute();
+  await Promise.resolve(cache.set(key, value)).catch(() => {});
+  return value;
+}
+
+export function createExtractorModelClient({ config = getAiConfig().extractor, cache = null } = {}) {
   const client = new AzureOpenAI({
     apiKey: config.apiKey,
     endpoint: config.endpoint,
@@ -44,24 +62,27 @@ export function createExtractorModelClient({ config = getAiConfig().extractor } 
   return {
     model: config.deployment,
     async extract({ pages, feedback = "" }) {
-      const completion = await client.chat.completions.parse({
-        model: config.deployment,
-        messages: [
-          { role: "system", content: EXTRACTOR_SYSTEM_PROMPT },
-          { role: "user", content: buildExtractorUserPrompt(pages, feedback) },
-        ],
-        response_format: zodResponseFormat(ExtractorOutputSchema, "tender_requirements"),
-        max_tokens: Math.min(config.maxTokens, 12000),
-        temperature: 0,
+      const messages = [
+        { role: "system", content: EXTRACTOR_SYSTEM_PROMPT },
+        { role: "user", content: buildExtractorUserPrompt(pages, feedback) },
+      ];
+      return cachedLlmCall(cache, ["extractor", EXTRACTOR_PROMPT_VERSION, config.deployment, messages], async () => {
+        const completion = await client.chat.completions.parse({
+          model: config.deployment,
+          messages,
+          response_format: zodResponseFormat(ExtractorOutputSchema, "tender_requirements"),
+          max_tokens: Math.min(config.maxTokens, 12000),
+          temperature: 0,
+        });
+        const message = completion.choices[0]?.message;
+        if (message?.refusal) throw new Error(`Extractor refused the request: ${message.refusal}`);
+        if (!message?.parsed) throw new Error("Extractor returned no structured output");
+        return {
+          output: ExtractorOutputSchema.parse(message.parsed),
+          model: completion.model || config.deployment,
+          usage: completion.usage ?? null,
+        };
       });
-      const message = completion.choices[0]?.message;
-      if (message?.refusal) throw new Error(`Extractor refused the request: ${message.refusal}`);
-      if (!message?.parsed) throw new Error("Extractor returned no structured output");
-      return {
-        output: ExtractorOutputSchema.parse(message.parsed),
-        model: completion.model || config.deployment,
-        usage: completion.usage ?? null,
-      };
     },
   };
 }
@@ -138,23 +159,26 @@ export function createReasoningClient({ config = getAiConfig().reasoning } = {})
   return new OpenAI({ apiKey: config.apiKey, baseURL: config.baseUrl });
 }
 
-export function createQualifierModelClient({ config = getAiConfig().reasoning } = {}) {
+export function createQualifierModelClient({ config = getAiConfig().reasoning, cache = null } = {}) {
   const client = new OpenAI({ apiKey: config.apiKey, baseURL: config.baseUrl });
   return {
     model: config.model,
     async evaluate({ requirement, evidence, context }) {
-      const completion = await client.chat.completions.parse({
-        model: config.model,
-        messages: [
-          { role: "system", content: QUALIFIER_SYSTEM_PROMPT },
-          { role: "user", content: buildQualifierPrompt(requirement, evidence, context) },
-        ],
-        response_format: zodResponseFormat(QualifierOutputSchema, "evidence_match"),
+      const messages = [
+        { role: "system", content: QUALIFIER_SYSTEM_PROMPT },
+        { role: "user", content: buildQualifierPrompt(requirement, evidence, context) },
+      ];
+      return cachedLlmCall(cache, ["qualifier", QUALIFIER_PROMPT_VERSION, config.model, messages], async () => {
+        const completion = await client.chat.completions.parse({
+          model: config.model,
+          messages,
+          response_format: zodResponseFormat(QualifierOutputSchema, "evidence_match"),
+        });
+        const message = completion.choices[0]?.message;
+        if (message?.refusal) throw new Error(`Qualifier refused the request: ${message.refusal}`);
+        if (!message?.parsed) throw new Error("Qualifier returned no structured output");
+        return QualifierOutputSchema.parse(message.parsed);
       });
-      const message = completion.choices[0]?.message;
-      if (message?.refusal) throw new Error(`Qualifier refused the request: ${message.refusal}`);
-      if (!message?.parsed) throw new Error("Qualifier returned no structured output");
-      return QualifierOutputSchema.parse(message.parsed);
     },
   };
 }

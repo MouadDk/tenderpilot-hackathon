@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { MemorySaver } from "@langchain/langgraph";
-import { createOrchestratorGraph, extractTenderRequirements, initialPipelineSteps, runOrchestration, userFailure } from "../src/index.js";
+import { cachedLlmCall, createOrchestratorGraph, extractTenderRequirements, initialPipelineSteps, runOrchestration, userFailure } from "../src/index.js";
 
 function fakeSteps({ decision = "go", failWrite = 0 } = {}) {
   const calls = [];
@@ -152,4 +152,19 @@ test("after a resume, each extraction batch still reads its own pages", async ()
   const outcome = await runOrchestration(graph, { threadId: "resume-batches" });
   assert.equal(outcome.status, "completed");
   assert.deepEqual(extracted, [1, 2, 3, 4, 5, 6, 7]);
+});
+
+test("the LLM cache answers an identical call without calling the model again", async () => {
+  const store = new Map();
+  const cache = { async get(key) { return store.get(key) ?? null; }, async set(key, value) { store.set(key, value); } };
+  let calls = 0;
+  const compute = async () => { calls += 1; return { output: "réponse" }; };
+  assert.deepEqual(await cachedLlmCall(cache, ["extractor", "v1", "gpt", "page 1"], compute), { output: "réponse" });
+  assert.deepEqual(await cachedLlmCall(cache, ["extractor", "v1", "gpt", "page 1"], compute), { output: "réponse" });
+  assert.equal(calls, 1);
+  await cachedLlmCall(cache, ["extractor", "v2", "gpt", "page 1"], compute);
+  assert.equal(calls, 2, "a new prompt version misses the cache");
+  const broken = { async get() { throw new Error("Redis down"); }, async set() { throw new Error("Redis down"); } };
+  assert.deepEqual(await cachedLlmCall(broken, ["x"], compute), { output: "réponse" });
+  assert.deepEqual(await cachedLlmCall(null, ["x"], compute), { output: "réponse" });
 });

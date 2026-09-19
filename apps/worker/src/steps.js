@@ -27,6 +27,7 @@ import {
   WRITER_PROMPT_VERSION,
   describeFailure,
   createExtractorModelClient,
+  createQualifierModelClient,
   extractTenderRequirements,
   generateProposal,
   qualifyTender,
@@ -47,6 +48,8 @@ import {
  */
 export function createAgentSteps({ pool, workspaceRoot, redis }) {
   const ocrCache = redis ? createRedisOcrCache(redis) : null;
+  // Same JSON-with-expiry store for the deterministic LLM calls (Extractor, Qualifier).
+  const llmCache = redis ? createRedisOcrCache(redis, { ttlSeconds: 7 * 24 * 60 * 60 }) : null;
   return {
     async extractPages(tenderId) {
       const tender = await findTenderById(tenderId, pool);
@@ -102,7 +105,7 @@ export function createAgentSteps({ pool, workspaceRoot, redis }) {
         inputPages: pages.map((page) => page.pageNumber),
       }, pool);
       try {
-        const result = await extractTenderRequirements({ tenderId, pages, modelClient: createExtractorModelClient() });
+        const result = await extractTenderRequirements({ tenderId, pages, modelClient: createExtractorModelClient({ cache: llmCache }) });
         await replaceRequirements(tenderId, result.requirements, pool);
         const status = result.needsReview ? "needs_review" : "completed";
         await completeLlmRun(runId, {
@@ -132,7 +135,7 @@ export function createAgentSteps({ pool, workspaceRoot, redis }) {
         requirementsTotal: requirements.length,
       }, pool);
       try {
-        const result = await qualifyTender({ tenderId, requirements, pool });
+        const result = await qualifyTender({ tenderId, requirements, pool, modelClient: createQualifierModelClient({ cache: llmCache }) });
         await saveQualification(result.qualification, pool);
         await completeQualificationRun(runId, {
           qualificationId: result.qualification.id,

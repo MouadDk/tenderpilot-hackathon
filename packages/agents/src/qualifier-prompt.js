@@ -24,7 +24,8 @@ export function buildQualifierPrompt(requirement, evidence, context = {}) {
       sourceType: item.sourceType,
       sourceTitle: item.sourceTitle,
       content: item.content,
-      similarity: item.similarity,
+      // Rounded: the last decimals vary between searches and would defeat the LLM cache.
+      similarity: Math.round(item.similarity * 100) / 100,
     })),
   });
 }
