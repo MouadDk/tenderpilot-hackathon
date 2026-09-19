@@ -28,6 +28,17 @@ const ExtractorOutputSchema = z.object({
   warnings: z.array(z.string()),
 });
 
+/**
+ * Output caps for GPT-5.5 (organizers: « limitez max_tokens »). Reasoning tokens count in
+ * max_completion_tokens, so each cap leaves room for the reasoning and the JSON answer.
+ * When a cap is reached the SDK throws LengthFinishReasonError (see failures.js).
+ */
+export const REASONING_MAX_COMPLETION_TOKENS = {
+  qualifier: 6000,
+  compliance: 12000,
+  consistency: 12000,
+};
+
 const QualifierOutputSchema = z.object({
   status: z.enum(["satisfied", "not_satisfied", "unknown", "needs_review"]),
   sourceIds: z.array(z.string()),
@@ -147,6 +158,7 @@ export function createComplianceModelClient({ config = getAiConfig().reasoning }
           { role: "user", content: buildComplianceUserPrompt(input) },
         ],
         response_format: zodResponseFormat(ComplianceReviewOutputSchema, "compliance_review"),
+        max_completion_tokens: REASONING_MAX_COMPLETION_TOKENS.compliance,
       });
       const message = completion.choices[0]?.message;
       if (message?.refusal) throw new Error(`Compliance refused the request: ${message.refusal}`);
@@ -174,6 +186,7 @@ export function createQualifierModelClient({ config = getAiConfig().reasoning, c
           model: config.model,
           messages,
           response_format: zodResponseFormat(QualifierOutputSchema, "evidence_match"),
+          max_completion_tokens: REASONING_MAX_COMPLETION_TOKENS.qualifier,
         });
         const message = completion.choices[0]?.message;
         if (message?.refusal) throw new Error(`Qualifier refused the request: ${message.refusal}`);
@@ -209,6 +222,7 @@ export function createConsistencyModelClient({ config = getAiConfig().reasoning,
           model: config.model,
           messages,
           response_format: zodResponseFormat(ConsistencyOutputSchema, "cps_contradictions"),
+          max_completion_tokens: REASONING_MAX_COMPLETION_TOKENS.consistency,
         });
         const message = completion.choices[0]?.message;
         if (message?.refusal) throw new Error(`Consistency check refused the request: ${message.refusal}`);

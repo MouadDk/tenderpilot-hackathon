@@ -33,6 +33,13 @@ export function describeFailure(error) {
       message: "Le fichier est endommagé ou n'est pas un PDF valide (structure illisible). Exportez-le à nouveau en PDF, puis téléversez-le.",
     };
   }
+  if (name === "LengthFinishReasonError" || /length limit was reached/i.test(message)) {
+    // Retried once: a second reasoning pass is often shorter.
+    return {
+      permanent: false,
+      message: "La réponse du modèle a dépassé la limite de longueur fixée pour maîtriser la consommation. L'étape est relancée automatiquement.",
+    };
+  }
   const missingConfig = message.match(/Missing required AI configuration: (\w+)/);
   if (missingConfig) {
     return {
