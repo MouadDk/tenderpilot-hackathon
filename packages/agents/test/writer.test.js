@@ -6,6 +6,7 @@ import {
   buildSectionRecord,
   createWriterGraph,
   dropFalseGaps,
+  falseGapReason,
   evaluateDeterministicRequirement,
   factualNumbers,
   parseTeamComposition,
@@ -227,7 +228,8 @@ test("deliverables, milestones and grading rules are commitments, real gaps stay
   assert.equal(check("expliciter le critère d'évaluation selon la valeur technique"), true);
   assert.equal(check("preuve de réalisation et livraison de la cartographie du système d'information et des tests d'intrusion"), true);
   assert.equal(check("aucune référence dans le secteur santé, 2 références exigées"), false);
-  assert.equal(check("fournir les attestations de bonne exécution de deux références"), false);
+  // An attestation is a submission piece, tracked as an action before submission.
+  assert.equal(check("fournir les attestations de bonne exécution de deux références"), true);
   assert.equal(check("CV d'un chef de projet justifiant de 13 ans d'expérience"), false);
   assert.equal(check("liste détaillée des équipements matériels et logiciels affectés au marché"), false);
 });
@@ -288,4 +290,49 @@ test("the Writer graph removes a false gap the model keeps writing, so the secti
   assert.deepEqual(result.draft.missingItems, []);
   assert.deepEqual(result.violations, []);
   assert.equal(result.attempt, 1);
+});
+
+test("contract clauses and attestations are not gaps of the proposal text", () => {
+  const isFalse = (item) => Boolean(falseGapReason(item, { sectionKey: "team" }));
+  assert.equal(isFalse("preuve de procédure de remplacement avec accord écrit préalable et équivalence de profil"), true);
+  assert.equal(isFalse("preuve d'engagement ou procédure de maintien de la composition de l'équipe pendant toute la durée du marché"), true);
+  assert.equal(isFalse("attestation de bonne exécution manquante pour deux références"), true);
+  // A missing number of references stays a real gap, even when it mentions attestations.
+  assert.equal(isFalse("2 références supplémentaires dans le secteur énergie avec attestations de bonne exécution"), false);
+  assert.equal(isFalse("références supplémentaires attestées dans le secteur énergie"), false);
+  assert.equal(isFalse("2 ingénieurs de développement supplémentaires, 5 ans d'expérience minimum chacun"), false);
+  assert.equal(isFalse("1 ingénieur sécurité, 16 ans d'expérience minimum"), false);
+});
+
+test("a gap listed but missing from the text gets its marker, and evidence commentary is removed", () => {
+  const listed = "[À COMPLÉTER : liste des moyens matériels et logiciels affectés à l'audit]";
+  const { draft: cleaned } = dropFalseGaps(draft([
+    { text: "Nous appliquerons notre plan qualité. Toutefois, les preuves disponibles ne détaillent pas les moyens matériels utilisés.", sourceIds: [] },
+  ], { missingItems: [listed] }), { sectionKey: "means" });
+  assert.deepEqual(cleaned.missingItems, ["liste des moyens matériels et logiciels affectés à l'audit"]);
+  const text = cleaned.paragraphs.map((paragraph) => paragraph.text).join("\n");
+  assert.ok(text.includes("[À COMPLÉTER : liste des moyens matériels et logiciels affectés à l'audit]"));
+  assert.ok(!/preuves disponibles/.test(text));
+  assert.ok(text.startsWith("Nous appliquerons notre plan qualité."));
+});
+
+test("a gap already shown in the text is not added twice", () => {
+  const { draft: cleaned } = dropFalseGaps(draft([
+    { text: "Outils : [À COMPLÉTER : liste des outils]", sourceIds: [] },
+  ], { missingItems: ["liste des outils"] }), { sectionKey: "means" });
+  assert.equal(cleaned.paragraphs.length, 1);
+});
+
+test("requirement ids placed among the sources are moved to the addressed requirements", () => {
+  const req = requirement("Présenter la compréhension du besoin.", { category: "other" });
+  const { draft: cleaned } = dropFalseGaps(draft([
+    { text: "Nous avons compris le besoin.", sourceIds: [req.id, "CV-01"] },
+  ]), { requirements: [req], sectionKey: "understanding" });
+  assert.deepEqual(cleaned.paragraphs[0].sourceIds, ["CV-01"]);
+  assert.deepEqual(cleaned.addressedRequirementIds, [req.id]);
+});
+
+test("the grading grid is routed to no proposal section", () => {
+  const grading = requirement("Une note technique inférieure à soixante-cinq points sur les quatre-vingt-cinq points techniques est éliminatoire.", { category: "technical" });
+  assert.equal(assignRequirementsToSections([grading]).get("methodology").length, 0);
 });

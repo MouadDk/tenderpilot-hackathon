@@ -86,6 +86,8 @@ export function sectionForRequirement(requirement) {
   if (/livrable/.test(text) && !/dossier (technique|administratif|financier) comprend/.test(text)) return "planning";
   if (nature === "submission_document") return null;
   if (SKIPPED_ELIGIBILITY.test(text)) return null;
+  // The grading grid judges the offer; no section answers it (reported as a score risk).
+  if (/(note technique|valeur technique|points techniques|jugement des offres|grille de notation)/.test(text)) return null;
   // Team first: a composition such as "1 ingénieur qualité" must not fall into Quality.
   if (requirement.category === "team" || /(chef de projet|equipe|curriculum|profil)/.test(text)) return "team";
   if (/(assurance qualite|plan qualite|non.?conformite|certification|qualite)/.test(text)) return "quality";

@@ -32,6 +32,13 @@ const REFERENCE_CLAIM = /\bréférences?\b/i;
 const SECTIONS_WITH_REFERENCES = new Set(["references", "team"]);
 const MILESTONE = /\bM\s*\+\s*\d+\b/;
 const GRADING_RULE = /(crit[eè]res? d.?[ée]valuation|valeur technique|grille de notation|note technique|jugement des offres)/i;
+// Clauses the company accepts by bidding (replacement approval, keeping the team).
+const CONTRACT_CLAUSE = /(remplacement|maintien de (la composition|l.équipe)|maintenir (la composition|l.équipe)|accord (écrit )?préalable|preuve d.engagement|engagement (formel|écrit))/i;
+// Attestations are administrative pieces tracked as actions before submission (Qualifier and
+// Compliance), never as a gap in the proposal text.
+// Only an item that is about the attestation itself: "2 références supplémentaires avec
+// attestation" starts with the missing references and stays a real shortfall.
+const SUBMISSION_PIECE = /^\s*(?:(?:fournir|obtenir|demander|joindre|produire)\s+)?(?:les?\s+|l['’]\s*|une?\s+|des\s+)?attestations?\b/i;
 
 /** Why a "missing" item is in fact a commitment or a tender rule, or null when it is a real gap. */
 function commitmentReason(item, requirementText) {
@@ -44,6 +51,8 @@ function commitmentReason(item, requirementText) {
     return "décrit un livrable que le titulaire remettra pendant le marché";
   }
   if (GRADING_RULE.test(item)) return "reprend une règle de notation de l'avis";
+  if (CONTRACT_CLAUSE.test(item)) return "reprend une clause contractuelle que le titulaire accepte";
+  if (SUBMISSION_PIECE.test(item)) return "est une pièce du dossier, suivie dans les actions avant le dépôt";
   return null;
 }
 
@@ -81,25 +90,51 @@ export function falseGapReason(item, { requirementText = "", staffingPlan = null
   return null;
 }
 
+// A sentence that talks about the evidence given to the model, not about the offer.
+const META_SENTENCE = /[^.!?\n]*\b(les |des |aux )?(preuves|sources) (fournie?s|disponibles|transmise?s|communiquée?s)\b[^.!?\n]*[.!?]?/gi;
+
+function markerText(item) {
+  return item.replace(/^\s*\[?\s*À COMPLÉTER\s*:?\s*/i, "").replace(/\]\s*$/, "").trim();
+}
+
+function comparableText(text) {
+  return text.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[’']/g, " ").replace(/\s+/g, " ").trim().toLowerCase();
+}
+
 /**
- * Removes false gaps from a draft, in code: the item and its "[À COMPLÉTER : …]" marker.
- * Removing a marker never adds a claim, so this is safe; asking the model again was not
- * reliable. Real gaps are left untouched.
+ * Cleans a draft in code before validation, where asking the model again was not reliable:
+ * - removes false gaps (the item and its "[À COMPLÉTER : …]" marker);
+ * - removes sentences that comment on the evidence ("les preuves fournies ne…");
+ * - adds the marker of every remaining gap the model listed but forgot in the text, so
+ *   the gap stays visible in the mémoire and is checked by Compliance.
+ * Removing text or restating a listed gap never adds a claim about the company.
  */
 export function dropFalseGaps(draft, { requirements = [], staffingPlan = null, sectionKey = null } = {}) {
   const requirementText = requirements.map((item) => item.statement).join(" ");
   const isFalse = (text) => Boolean(falseGapReason(text, { requirementText, staffingPlan, sectionKey }));
   const dropped = draft.missingItems.filter(isFalse);
+  const missingItems = [...new Set(draft.missingItems.filter((item) => !isFalse(item)).map(markerText).filter(Boolean))];
   const paragraphs = draft.paragraphs
     .map((paragraph) => ({
       ...paragraph,
       text: paragraph.text
-        .replace(PLACEHOLDER, (marker) => (isFalse(marker.replace(/^\[À COMPLÉTER\s*:?\s*/i, "").replace(/\]$/, "")) ? "" : marker))
+        .replace(PLACEHOLDER, (marker) => (isFalse(markerText(marker)) ? "" : marker))
+        .replace(META_SENTENCE, (sentence) => (/\[À COMPLÉTER/i.test(sentence) ? sentence : ""))
         .replace(/[ \t]{2,}/g, " ")
         .trim(),
     }))
     .filter((paragraph) => paragraph.text);
-  return { draft: { ...draft, paragraphs, missingItems: draft.missingItems.filter((item) => !isFalse(item)) }, dropped };
+  // A requirement id placed among the sources belongs to addressedRequirementIds.
+  const requirementIds = new Set(requirements.map((item) => item.id));
+  const misplaced = paragraphs.flatMap((paragraph) => paragraph.sourceIds.filter((id) => requirementIds.has(id)));
+  for (const paragraph of paragraphs) paragraph.sourceIds = paragraph.sourceIds.filter((id) => !requirementIds.has(id));
+  const addressedRequirementIds = [...new Set([...(draft.addressedRequirementIds ?? []), ...misplaced])];
+  const shown = comparableText(paragraphs.map((paragraph) => paragraph.text).join(" "));
+  const forgotten = missingItems.filter((item) => !shown.includes(comparableText(item)));
+  if (forgotten.length) {
+    paragraphs.push({ text: forgotten.map((item) => `[À COMPLÉTER : ${item}]`).join(" "), sourceIds: [] });
+  }
+  return { draft: { ...draft, paragraphs, missingItems, addressedRequirementIds }, dropped };
 }
 
 function numberSet(texts) {
