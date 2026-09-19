@@ -88,3 +88,19 @@ export const DECISION_LABELS = {
   no_go: "NO-GO",
   needs_review: "À vérifier",
 };
+
+/**
+ * One sentence for the decision, used by the banner and by the Décision tab so the two can
+ * never disagree. The Qualifier also counts every requirement a human must confirm (its own
+ * `summary` sentence); the user view speaks instead of the concrete actions it lists below,
+ * and the full count stays visible in developer mode.
+ */
+export function decisionSentence(decision) {
+  if (decision === "go") {
+    return "Vous remplissez les conditions de participation vérifiables. Il reste des actions à mener avant le dépôt.";
+  }
+  if (decision === "no_go") {
+    return "L'offre serait rejetée en l'état : traitez d'abord les points bloquants.";
+  }
+  return "Des conditions éliminatoires restent à vérifier par votre équipe.";
+}
