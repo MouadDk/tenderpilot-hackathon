@@ -1,6 +1,8 @@
 import React, { useMemo, useState } from "react";
 import { SEVERITY_LABELS } from "./summary.js";
 
+const SEVERITY_ORDER = { eliminatory: 0, mandatory: 1, optional: 2 };
+
 const FILTERS = [
   ["all", "Toutes"],
   ["eliminatory", "Éliminatoires"],
@@ -13,7 +15,10 @@ export function RequirementsView({ requirements, onOpenPage }) {
   const [filter, setFilter] = useState("all");
   const [query, setQuery] = useState("");
   const counts = useMemo(() => requirements.reduce((total, item) => ({ ...total, [item.severity]: (total[item.severity] ?? 0) + 1 }), {}), [requirements]);
-  const shown = requirements
+  // « Les points bloquants apparaissent en premier » (cahier, §03): eliminatory, then
+  // mandatory, then optional; within a type, the document's order (page).
+  const shown = [...requirements]
+    .sort((left, right) => (SEVERITY_ORDER[left.severity] ?? 3) - (SEVERITY_ORDER[right.severity] ?? 3) || left.sourcePage - right.sourcePage)
     .filter((item) => filter === "all" || item.severity === filter)
     .filter((item) => !query.trim() || item.statement.toLowerCase().includes(query.trim().toLowerCase()));
 
