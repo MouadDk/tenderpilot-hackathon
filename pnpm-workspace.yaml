@@ -5,3 +5,8 @@ allowBuilds:
   esbuild: true
   msgpackr-extract: true
   tesseract.js: true
+# A slow or dropped connection during `docker compose up --build` must not fail the build.
+fetchRetries: 5
+fetchRetryMintimeout: 10000
+fetchRetryMaxtimeout: 120000
+fetchTimeout: 120000

@@ -15,7 +15,12 @@ COPY packages/agents/package.json packages/agents/
 COPY packages/contracts/package.json packages/contracts/
 COPY packages/database/package.json packages/database/
 COPY packages/document-processing/package.json packages/document-processing/
-RUN pnpm install --frozen-lockfile
+# pnpm retries each download (pnpm-workspace.yaml); the whole install is retried twice more
+# so a network drop on the jury's machine does not stop `docker compose up --build`.
+RUN for attempt in 1 2 3; do \
+      pnpm install --frozen-lockfile && exit 0; \
+      echo "pnpm install failed (attempt $attempt), retrying in 10 s"; sleep 10; \
+    done; exit 1
 COPY . .
 
 # ---- API, worker and one-shot setup ----
