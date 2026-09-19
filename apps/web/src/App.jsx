@@ -1,48 +1,10 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { ProposalPanel } from "./ProposalPanel.jsx";
 import { PipelinePanel } from "./PipelinePanel.jsx";
+import { CitationText, citationRegions } from "./citation.jsx";
 import { ContradictionsCard, MarketComparisonCard } from "./user/InsightsView.jsx";
 
 const MAX_UPLOAD_MB = 50;
-
-function normalizeMatchText(value) {
-  return String(value || "")
-    .normalize("NFKC")
-    .replace(/[’‘`]/g, "'")
-    .replace(/\s+/g, " ")
-    .trim()
-    .toLocaleLowerCase("fr");
-}
-
-function CitationText({ text, citation }) {
-  const markRef = useRef(null);
-  useEffect(() => {
-    markRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
-  }, [citation]);
-  if (!citation) return text || "No readable text found for this page.";
-  const exactIndex = text.indexOf(citation);
-  if (exactIndex < 0) return text;
-  return (
-    <>
-      {text.slice(0, exactIndex)}
-      <mark ref={markRef} className="citation-text-highlight">{citation}</mark>
-      {text.slice(exactIndex + citation.length)}
-    </>
-  );
-}
-
-function citationRegions(regions, citation) {
-  const needle = normalizeMatchText(citation);
-  if (!needle) return [];
-  return (regions ?? []).filter((region) => {
-    const line = normalizeMatchText(region.text);
-    if (line.length < 4) return false;
-    if (needle.includes(line) || line.includes(needle)) return true;
-    const words = line.split(" ").filter((word) => word.length > 2);
-    const matching = words.filter((word) => needle.includes(word)).length;
-    return words.length >= 3 && matching / words.length >= 0.7;
-  });
-}
 
 export function App() {
   const [apiHealth, setApiHealth] = useState(null);
@@ -325,104 +287,100 @@ export function App() {
 
   return (
     <div className="container">
-      <header className="header">
-        <div className="logo">
-          <span>⚡</span> TenderPilot
+      {/* One compact bar instead of a full screen of hero: the state of every service,
+          the AI keys, and the upload, all reachable without scrolling. */}
+      <header className="dev-topbar">
+        <div className="dev-topbar-brand">
+          <div className="logo"><span>⚡</span> TenderPilot</div>
+          <span className="dev-mode-tag">Mode développeur · inspection de chaque étape</span>
         </div>
-        <div className="badge">
-          <span className={`status-indicator ${apiHealth?.status === "ok" ? "online" : "offline"}`}></span>
-          <span>{apiHealth?.status === "ok" ? "System ready" : "System unavailable"}</span>
+
+        <div className="dev-health" role="status" aria-label="État des services">
+          {[["API", serviceState.api], ["PostgreSQL", serviceState.postgres], ["Redis", serviceState.redis], ["OCR", serviceState.ocr]].map(([label, status]) => (
+            <span className={`dev-pill ${status === "ok" ? "is-ok" : status ? "is-bad" : "is-unknown"}`} key={label}>
+              <span className="dev-pill-dot" />
+              {label}
+            </span>
+          ))}
+          <span className={`dev-pill ${apiHealth?.ai?.missing?.length ? "is-warn" : apiHealth?.ai ? "is-ok" : "is-unknown"}`}>
+            <span className="dev-pill-dot" />
+            {apiHealth?.ai?.missing?.length ? `${apiHealth.ai.missing.length} clé(s) IA manquante(s)` : "Clés IA"}
+          </span>
         </div>
-      </header>
 
-      <main>
-        <section className="hero">
-          <div>
-            <p className="eyebrow">Traceable tender ingestion</p>
-            <h1>Upload a tender and inspect every extracted page.</h1>
-            <p className="subtitle">
-              Original PDFs, hashes, processing status, and page-bounded text stay linked for reliable citations.
-            </p>
-          </div>
-          <div className="service-grid">
-            {[["API", serviceState.api], ["PostgreSQL", serviceState.postgres], ["Redis", serviceState.redis], ["OCR", serviceState.ocr]].map(([label, status]) => (
-              <div className="service" key={label}>
-                <span>{label}</span>
-                <strong className={status === "ok" ? "good" : "bad"}>{status ?? "checking"}</strong>
-              </div>
-            ))}
-          </div>
-        </section>
-
-        <section className="card upload-card">
-          <div>
-            <p className="eyebrow">New analysis</p>
-            <h2>Upload a tender PDF</h2>
-            <p className="muted">Maximum 50 MB. Text pages are processed now; scanned pages are marked for OCR.</p>
-          </div>
-          <form onSubmit={uploadTender} className="upload-form">
+        <form onSubmit={uploadTender} className="dev-upload">
+          <label className="dev-file-label">
+            <span>{file ? file.name : "Choisir un PDF…"}</span>
             <input
               type="file"
               accept="application/pdf,.pdf"
               onChange={(event) => setFile(event.target.files?.[0] ?? null)}
               required
             />
-            <button type="submit" disabled={!file || uploading}>
-              {uploading ? "Uploading…" : "Upload and extract"}
-            </button>
-          </form>
-          {error && <p className="error-message">{error}</p>}
-        </section>
+          </label>
+          <button type="submit" disabled={!file || uploading}>
+            {uploading ? "Téléversement…" : "Téléverser et extraire"}
+          </button>
+        </form>
+      </header>
 
-        <section className="card knowledge-card">
-          <div className="knowledge-heading">
-            <div>
-              <p className="eyebrow">Company RAG · Phase B1</p>
-              <h2>Search verified company evidence</h2>
+      <main>
+        {error && <p className="error-message">{error}</p>}
+
+        {/* Folded by default: the page opens on the workspace, not on a search box. */}
+        <details className="card knowledge-card dev-fold">
+          <summary>
+            <span className="dev-fold-title">Base de connaissances entreprise (RAG)</span>
+            <span className="muted">
+              {knowledgeStatus?.totalChunks ?? 0} chunk(s) indexé(s) · pgvector 512 dimensions
+            </span>
+          </summary>
+          <div className="dev-fold-body">
+            <div className="knowledge-heading">
               <p className="muted">
-                {knowledgeStatus?.totalChunks ?? 0} indexed chunks · 512-dimensional pgvector search
+                Interroge les mêmes preuves que le Qualifier : profil, références, CV, attestations, mémoires passés.
               </p>
+              <button type="button" onClick={indexKnowledge} disabled={knowledgeBusy}>
+                {knowledgeBusy ? "En cours…" : "Réindexer"}
+              </button>
             </div>
-            <button type="button" onClick={indexKnowledge} disabled={knowledgeBusy}>
-              {knowledgeBusy ? "Working…" : "Refresh knowledge index"}
-            </button>
+            <form className="knowledge-search" onSubmit={searchKnowledge}>
+              <input
+                type="search"
+                value={knowledgeQuery}
+                onChange={(event) => setKnowledgeQuery(event.target.value)}
+                placeholder="Exemple : références portail citoyen"
+              />
+              <button type="submit" disabled={knowledgeBusy || !knowledgeQuery.trim()}>Rechercher</button>
+            </form>
+            {knowledgeMatches.length > 0 && (
+              <div className="knowledge-results">
+                {knowledgeMatches.map((match) => (
+                  <article key={match.id}>
+                    <div>
+                      <span className="knowledge-source">{match.sourceType.replaceAll("_", " ")}</span>
+                      <strong>{match.sourceTitle}</strong>
+                      <span>{Math.round(match.similarity * 100)} % de proximité</span>
+                    </div>
+                    <p>{match.content}</p>
+                    <small>Source : {match.sourceId} · chunk {match.chunkIndex + 1}</small>
+                  </article>
+                ))}
+              </div>
+            )}
           </div>
-          <form className="knowledge-search" onSubmit={searchKnowledge}>
-            <input
-              type="search"
-              value={knowledgeQuery}
-              onChange={(event) => setKnowledgeQuery(event.target.value)}
-              placeholder="Example: Which CNSS certificate is valid?"
-            />
-            <button type="submit" disabled={knowledgeBusy || !knowledgeQuery.trim()}>Search evidence</button>
-          </form>
-          {knowledgeMatches.length > 0 && (
-            <div className="knowledge-results">
-              {knowledgeMatches.map((match) => (
-                <article key={match.id}>
-                  <div>
-                    <span className="knowledge-source">{match.sourceType.replaceAll("_", " ")}</span>
-                    <strong>{match.sourceTitle}</strong>
-                    <span>{Math.round(match.similarity * 100)}% match</span>
-                  </div>
-                  <p>{match.content}</p>
-                  <small>Source: {match.sourceId} · chunk {match.chunkIndex + 1}</small>
-                </article>
-              ))}
-            </div>
-          )}
-        </section>
+        </details>
 
         <section className="workspace">
           <aside className="card tender-list">
             <div className="section-heading">
               <div>
                 <p className="eyebrow">Documents</p>
-                <h2>Uploaded tenders</h2>
+                <h2>Avis téléversés</h2>
               </div>
               <span className="count">{tenders.length}</span>
             </div>
-            {tenders.length === 0 && <p className="empty">No tender uploaded yet.</p>}
+            {tenders.length === 0 && <p className="empty">Aucun avis téléversé pour le moment.</p>}
             {tenders.map((tender) => (
               <button
                 className={`tender-row ${selectedTender?.id === tender.id ? "selected" : ""}`}
@@ -437,19 +395,19 @@ export function App() {
               >
                 <span className="file-name">{tender.sourceFileName}</span>
                 <span className={`status status-${tender.status}`}>{tender.status}</span>
-                <small>{tender.pageCount} pages · {Math.round(tender.fileSize / 1024)} KB</small>
+                <small>{tender.pageCount} page(s) · {Math.round(tender.fileSize / 1024)} Ko</small>
               </button>
             ))}
           </aside>
 
           <div className="card review-panel">
             {!selectedTender ? (
-              <div className="empty large">Select an uploaded tender to inspect its pages.</div>
+              <div className="empty large">Sélectionnez un avis à gauche pour inspecter ses pages, ses exigences et ses runs.</div>
             ) : (
               <>
                 <div className="section-heading">
                   <div>
-                    <p className="eyebrow">Interactive Page Inspection</p>
+                    <p className="eyebrow">Inspection page par page</p>
                     <h2>{selectedTender.sourceFileName}</h2>
                   </div>
                   <div className="header-actions">
@@ -460,10 +418,10 @@ export function App() {
                       disabled={analyzing || pages.length === 0 || ["queued", "running"].includes(analysisStatus)}
                     >
                       {analyzing || ["queued", "running"].includes(analysisStatus)
-                        ? "AI analysis running…"
+                        ? "Extraction en cours…"
                         : requirements.length
-                          ? "Run analysis again"
-                          : "Extract requirements"}
+                          ? "Relancer l'extraction"
+                          : "Extraire les exigences"}
                     </button>
                     <button
                       type="button"
@@ -472,13 +430,13 @@ export function App() {
                       disabled={qualifying || requirements.length === 0 || ["queued", "running"].includes(qualificationStatus)}
                     >
                       {qualifying || ["queued", "running"].includes(qualificationStatus)
-                        ? "Qualifier running…"
+                        ? "Qualification en cours…"
                         : qualification
-                          ? "Run qualification again"
-                          : "Run Go / No-Go"}
+                          ? "Relancer la qualification"
+                          : "Lancer le Go / No-Go"}
                     </button>
                     <span className="page-summary-badge">
-                      {pages.length} pages processed ({pages.filter((p) => p.extractionMethod === "ocr").length} OCR)
+                      {pages.length} page(s) traitée(s) ({pages.filter((p) => p.extractionMethod === "ocr").length} par OCR)
                     </span>
                     <a
                       href={`/api/tenders/${selectedTender.id}/file`}
@@ -486,7 +444,7 @@ export function App() {
                       rel="noreferrer"
                       className="external-link-btn"
                     >
-                      Open PDF in new tab ↗
+                      Ouvrir le PDF ↗
                     </a>
                   </div>
                 </div>
@@ -501,7 +459,7 @@ export function App() {
                 {analysisError && <p className="error-message">{analysisError}</p>}
 
                 {pages.length === 0 ? (
-                  <p className="empty">Status: {selectedTender.status}. Waiting for extracted pages…</p>
+                  <p className="empty">État : {selectedTender.status}. En attente des pages extraites…</p>
                 ) : (
                   <>
                     <div className="review-tabs">
@@ -509,15 +467,13 @@ export function App() {
                         type="button"
                         className={reviewMode === "pages" ? "active" : ""}
                         onClick={() => setReviewMode("pages")}
-                      >
-                        Page inspection
-                      </button>
+                      >Pages et OCR</button>
                       <button
                         type="button"
                         className={reviewMode === "requirements" ? "active" : ""}
                         onClick={() => setReviewMode("requirements")}
                       >
-                        Requirements ({requirements.length})
+                        Exigences ({requirements.length})
                       </button>
                       <button
                         type="button"
@@ -536,7 +492,7 @@ export function App() {
                         Mémoire technique
                       </button>
                       <span className={`analysis-status analysis-status-${analysisStatus}`}>
-                        Extractor: {analysisStatus.replaceAll("_", " ")}
+                        Extractor : {analysisStatus.replaceAll("_", " ")}
                       </span>
                     </div>
 
@@ -556,35 +512,35 @@ export function App() {
                     ) : reviewMode === "qualification" ? (
                       <div className="qualification-panel">
                         {["queued", "running"].includes(qualificationStatus) ? (
-                          <div className="empty large">GPT-5.5 and the deterministic rules are checking company evidence…</div>
+                          <div className="empty large">Les règles en code et GPT-5.5 confrontent les exigences aux preuves de l.entreprise…</div>
                         ) : qualificationRun?.status === "failed" ? (
-                          <div className="error-message">Qualification failed: {qualificationRun.errorMessage}</div>
+                          <div className="error-message">Échec de la qualification : {qualificationRun.errorMessage}</div>
                         ) : !qualification ? (
-                          <div className="empty large">Run Go / No-Go to compare every requirement with verified company evidence.</div>
+                          <div className="empty large">Lancez le Go / No-Go pour confronter chaque exigence aux preuves vérifiées de l.entreprise.</div>
                         ) : (
                           <>
                             <div className={`decision-banner decision-${qualification.decision}`}>
                               <div>
-                                <span className="decision-label">QUALIFIER DECISION</span>
+                                <span className="decision-label">DÉCISION DU QUALIFIER</span>
                                 <h3>{qualification.decision.replace("_", " ").toUpperCase()}</h3>
                                 <p>{qualification.summary}</p>
                               </div>
                               <div className="decision-metrics">
                                 <div className="decision-score">
                                   <strong>{Math.round(qualification.score)}</strong>
-                                  <span>eligibility / 100</span>
+                                  <span>éligibilité / 100</span>
                                 </div>
                                 <div className="decision-score readiness-score">
                                   <strong>{Math.round(qualification.readinessScore ?? qualification.score)}</strong>
-                                  <span>readiness / 100</span>
+                                  <span>préparation / 100</span>
                                 </div>
                               </div>
                             </div>
                             {qualificationRun && (
                               <div className="analysis-summary">
-                                <span><strong>{qualificationRun.deterministicMatches}</strong> deterministic checks</span>
-                                <span><strong>{qualificationRun.semanticMatches}</strong> GPT-5.5 judgements</span>
-                                <span><strong>{qualification.actionItems?.length ?? 0}</strong> actions before submission</span>
+                                <span><strong>{qualificationRun.deterministicMatches}</strong> vérifications en code</span>
+                                <span><strong>{qualificationRun.semanticMatches}</strong> jugements GPT-5.5</span>
+                                <span><strong>{qualification.actionItems?.length ?? 0}</strong> actions avant dépôt</span>
                                 <span>{qualificationRun.model} · {qualificationRun.promptVersion}</span>
                               </div>
                             )}
@@ -757,7 +713,7 @@ export function App() {
                         <div className="pane-header">
                           <div className="page-title-group">
                             <span className="page-number-pill">Page {activePageNumber}</span>
-                            <h3>Extracted Text & Data</h3>
+                            <h3>Texte extrait de la page</h3>
                           </div>
                           <div className="pane-header-actions">
                             <span className={`method-badge method-${activePage?.extractionMethod || "text"}`}>
