@@ -144,31 +144,85 @@ function EditableTable({ title, hint, items, fields, empty, onSave, onDelete }) 
   );
 }
 
-function ChipsField({ label, values, onChange }) {
+/**
+ * Certifications and sectors. A typed value must never be lost in silence: it is committed
+ * by the button, by Enter, and by leaving the field, and the row says when it is saved.
+ * These values decide eligibility — adding ISO 22301 here is what turns a tender's verdict
+ * around — so a discarded keystroke is a wrong decision later.
+ */
+function ChipsField({ label, hint, values, onChange }) {
   const [value, setValue] = useState("");
+  const [pending, setPending] = useState(false);
+  const [saved, setSaved] = useState("");
+  const [error, setError] = useState("");
+
+  async function apply(next, message) {
+    setPending(true);
+    setError("");
+    try {
+      await onChange(next);
+      setSaved(message);
+      window.setTimeout(() => setSaved(""), 2500);
+    } catch (saveError) {
+      setError(saveError.message);
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function commit() {
+    const entry = value.trim();
+    if (!entry) return;
+    if (values.some((item) => item.toLocaleLowerCase("fr") === entry.toLocaleLowerCase("fr"))) {
+      setValue("");
+      setError(`« ${entry} » est déjà dans la liste.`);
+      return;
+    }
+    setValue("");
+    await apply([...values, entry], `« ${entry} » ajouté`);
+  }
+
   return (
     <div className="u-chips-field">
-      <span>{label}</span>
+      <span>
+        {label}
+        {pending && <em className="u-chips-state">enregistrement…</em>}
+        {!pending && saved && <em className="u-chips-state is-saved">{saved} ✓</em>}
+      </span>
+      {hint && <p className="u-chips-hint">{hint}</p>}
       <div className="u-chips">
         {values.map((item) => (
           <span key={item} className="u-chip">
             {item}
-            <button type="button" aria-label={`Retirer ${item}`} onClick={() => onChange(values.filter((entry) => entry !== item))}>×</button>
+            <button
+              type="button"
+              aria-label={`Retirer ${item}`}
+              disabled={pending}
+              onClick={() => apply(values.filter((entry) => entry !== item), `« ${item} » retiré`)}
+            >
+              ×
+            </button>
           </span>
         ))}
         <input
           value={value}
           placeholder="Ajouter…"
-          onChange={(event) => setValue(event.target.value)}
+          disabled={pending}
+          onChange={(event) => { setValue(event.target.value); setError(""); }}
+          onBlur={commit}
           onKeyDown={(event) => {
-            if (event.key === "Enter" && value.trim()) {
+            if (event.key === "Enter") {
               event.preventDefault();
-              if (!values.includes(value.trim())) onChange([...values, value.trim()]);
-              setValue("");
+              commit();
             }
+            if (event.key === "Escape") setValue("");
           }}
         />
+        <button type="button" className="u-chip-add" disabled={pending || !value.trim()} onClick={commit}>
+          ＋ Ajouter
+        </button>
       </div>
+      {error && <p className="u-error">{error}</p>}
     </div>
   );
 }
@@ -256,8 +310,20 @@ function IdentityBlock({ profile, onSave }) {
           <div><span>CA moyen ({revenueYears.length} ans)</span><strong>{Math.round(average).toLocaleString("fr-FR")} MAD</strong></div>
         </div>
       )}
-      <ChipsField label="Certifications détenues" values={profile.certifications} onChange={(certifications) => save({ certifications })} />
-      <ChipsField label="Secteurs couverts" values={profile.sectors} onChange={(sectors) => save({ sectors })} />
+      <ChipsField
+        label="Certifications détenues"
+        hint="Le Qualifier compare chaque certification exigée à cette liste. Tapez puis « Ajouter » (ou Entrée) ; relancez ensuite l'analyse de l'avis concerné."
+        values={profile.certifications}
+        // onSave, not the local save(): that one swallows the error and closes the identity
+        // form, so a failed write would be reported as saved.
+        onChange={(certifications) => onSave({ certifications })}
+      />
+      <ChipsField
+        label="Secteurs couverts"
+        hint="Sert à compter vos références par secteur."
+        values={profile.sectors}
+        onChange={(sectors) => onSave({ sectors })}
+      />
     </section>
   );
 }
