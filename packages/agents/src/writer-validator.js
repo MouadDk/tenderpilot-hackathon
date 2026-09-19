@@ -22,6 +22,26 @@ export function factualNumbers(text) {
 }
 
 const COMMITMENT_QUANTITY = /\b(\d+)\s*(jours?|semaines?|mois|unités?|forfaits?|heures?|sessions?|licences?)\b/i;
+// What the company will deliver during the contract, its milestones, and the tender's own
+// grading rules are commitments or tender rules: never something the company must still provide.
+const DELIVERABLE = /(rapports?|livrables?|dossier de conception|supports? de formation|code source|binaires|documentation|plan de remédiation|procès-verbal|procès-verbaux)/i;
+const DELIVERY_VERB = /(preuve|justification|justificatif|fourniture|livraison|remise|fournir|livrer|remettre)/i;
+const MILESTONE = /\bM\s*\+\s*\d+\b/;
+const GRADING_RULE = /(crit[eè]res? d.?[ée]valuation|valeur technique|grille de notation|note technique|jugement des offres)/i;
+
+/** Why a "missing" item is in fact a commitment or a tender rule, or null when it is a real gap. */
+function commitmentReason(item, requirementText) {
+  const quantity = COMMITMENT_QUANTITY.exec(item);
+  if (quantity && new RegExp(`\\b${quantity[1]}\\s*${quantity[2].slice(0, 4)}`, "i").test(requirementText)) {
+    return "reprend une durée ou une quantité de l'avis";
+  }
+  if (MILESTONE.test(item)) return "reprend un jalon du planning de l'avis";
+  if ((DELIVERABLE.test(item) && DELIVERY_VERB.test(item)) || /\b(livraison|livrer|livrée?s?)\b/i.test(item)) {
+    return "décrit un livrable que le titulaire remettra pendant le marché";
+  }
+  if (GRADING_RULE.test(item)) return "reprend une règle de notation de l'avis";
+  return null;
+}
 
 function numberSet(texts) {
   return new Set(texts.flatMap((text) => factualNumbers(text)));
@@ -62,9 +82,9 @@ export function validateSectionDraft(draft, { evidence, requirements, tenderCont
   // A duration or quantity taken from the tender ("28 jours", "37 unités") is a commitment
   // to state, never something the company must still provide.
   for (const item of draft.missingItems) {
-    const commitment = COMMITMENT_QUANTITY.exec(item);
-    if (commitment && new RegExp(`\\b${commitment[1]}\\s*${commitment[2].slice(0, 4)}`, "i").test(requirementText)) {
-      violations.push(`« ${item} » reprend une durée ou une quantité de l'avis : c'est un engagement à formuler, pas un élément à compléter.`);
+    const reason = commitmentReason(item, requirementText);
+    if (reason) {
+      violations.push(`« ${item} » ${reason} : c'est un engagement à formuler (« Nous nous engageons à… »), pas un élément à compléter. Retire-le de missingItems et du texte.`);
     }
   }
 

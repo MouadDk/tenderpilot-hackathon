@@ -213,3 +213,20 @@ test("a duration from the tender listed as missing is sent back as a commitment"
   const realGap = draft([{ text: "[À COMPLÉTER : 2 références en santé]", sourceIds: [] }], { missingItems: ["2 références en santé"] });
   assert.deepEqual(validateSectionDraft(realGap, { evidence, requirements: [planning] }).filter((item) => /engagement/.test(item)), []);
 });
+
+test("deliverables, milestones and grading rules are commitments, real gaps stay accepted", () => {
+  const tender = requirement("Lot 1 : cartographie, livrable Rapport de cartographie, échéance M+2. Valeur technique quatre-vingt-cinq points.", { category: "technical" });
+  const check = (item) => validateSectionDraft(
+    draft([{ text: `[À COMPLÉTER : ${item}]`, sourceIds: [] }], { missingItems: [item] }),
+    { evidence, requirements: [tender] },
+  ).some((violation) => /engagement à formuler/.test(violation));
+  assert.equal(check("preuve de fourniture du rapport de cartographie et du plan de remédiation"), true);
+  assert.equal(check("livraison de la cartographie du SI à M+2"), true);
+  assert.equal(check("preuve de support de formation"), true);
+  assert.equal(check("expliciter le critère d'évaluation selon la valeur technique"), true);
+  assert.equal(check("preuve de réalisation et livraison de la cartographie du système d'information et des tests d'intrusion"), true);
+  assert.equal(check("aucune référence dans le secteur santé, 2 références exigées"), false);
+  assert.equal(check("fournir les attestations de bonne exécution de deux références"), false);
+  assert.equal(check("CV d'un chef de projet justifiant de 13 ans d'expérience"), false);
+  assert.equal(check("liste détaillée des équipements matériels et logiciels affectés au marché"), false);
+});

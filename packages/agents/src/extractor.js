@@ -33,7 +33,7 @@ export function createExtractorGraph({ modelClient }) {
     .addNode("prepare_retry", async (state) => ({
       attempt: state.attempt + 1,
       feedback: formatCitationFeedback(state.rejected),
-      warnings: [`Citation validation requested retry ${state.attempt + 1}`],
+      warnings: [`Relecture automatique : ${state.rejected.length} citation(s) introuvable(s) sur la page indiquée, redemandée(s) au modèle.`],
     }))
     .addEdge(START, "extract")
     .addEdge("extract", "validate_citations")
