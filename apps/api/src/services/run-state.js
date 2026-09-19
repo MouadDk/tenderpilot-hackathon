@@ -1,4 +1,16 @@
-export const INTERRUPTED_RUN_MESSAGE = "Interrupted: the worker stopped before finishing. Start the step again.";
+import { findActivePipelineRun } from "@tenderpilot/database";
+
+export const INTERRUPTED_RUN_MESSAGE = "Étape interrompue : le worker s'est arrêté avant la fin. Relancez l'étape.";
+
+/**
+ * A step run by the Orchestrator lives inside the Orchestrator's job, not in the agent's
+ * own queue: while an analysis is queued or running for the tender, the step is alive.
+ */
+export async function liveQueueStatus(queueStatus, tenderId, pool) {
+  if (queueStatus) return queueStatus;
+  const pipeline = await findActivePipelineRun(tenderId, pool);
+  return pipeline && ["queued", "running"].includes(pipeline.status) ? "running" : null;
+}
 
 /**
  * A run stored as "running" while its queue job is neither active nor waiting was

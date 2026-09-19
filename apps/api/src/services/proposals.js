@@ -15,7 +15,7 @@ import {
   setSectionStatus,
 } from "@tenderpilot/database";
 import { buildProposalExportModel, renderProposalDocx } from "./proposal-docx.js";
-import { effectiveRun, placeholdersIn } from "./run-state.js";
+import { effectiveRun, liveQueueStatus, placeholdersIn } from "./run-state.js";
 import { enqueueOnce, httpError, jobState } from "./queue-jobs.js";
 import { evaluateApprovalGate } from "./compliance-gate.js";
 
@@ -43,11 +43,12 @@ export function createProposalService({ pool, queue }) {
     async result(tenderId) {
       const tender = await findTenderById(tenderId, pool);
       if (!tender) throw httpError(404, "Tender not found");
-      const [proposal, run, queueStatus] = await Promise.all([
+      const [proposal, run, ownStatus] = await Promise.all([
         findProposalByTender(tenderId, pool),
         findLatestWriterRun(tenderId, pool),
         jobState(queue, `write-proposal-${tenderId}`),
       ]);
+      const queueStatus = await liveQueueStatus(ownStatus, tenderId, pool);
       const currentRun = effectiveRun(run, queueStatus);
       if (!proposal) return { tenderId, queueStatus, run: currentRun, proposal: null, sections: [], revisions: [] };
       const [sections, revisions] = await Promise.all([

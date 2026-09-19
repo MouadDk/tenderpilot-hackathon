@@ -4,7 +4,7 @@ import {
   findTenderById,
   listRequirements,
 } from "@tenderpilot/database";
-import { effectiveRun } from "./run-state.js";
+import { effectiveRun, liveQueueStatus } from "./run-state.js";
 
 function httpError(statusCode, message) {
   return Object.assign(new Error(message), { statusCode });
@@ -50,6 +50,7 @@ export function createQualificationService({ pool, queue }) {
         if (["waiting", "delayed", "prioritized"].includes(state)) queueStatus = "queued";
         if (state === "active") queueStatus = "running";
       }
+      queueStatus = await liveQueueStatus(queueStatus, tenderId, pool);
       return { tenderId, queueStatus, run: effectiveRun(run, queueStatus), qualification, requirements };
     },
   };

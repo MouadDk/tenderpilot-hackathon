@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { effectiveRun, INTERRUPTED_RUN_MESSAGE, placeholdersIn } from "../src/services/run-state.js";
+import { effectiveRun, INTERRUPTED_RUN_MESSAGE, liveQueueStatus, placeholdersIn } from "../src/services/run-state.js";
 
 test("a running run without an active or queued job is reported as interrupted", () => {
   const run = { id: "r", status: "running" };
@@ -17,4 +17,19 @@ test("remaining to-complete markers are read from a human-edited text", () => {
     ["1 ingénieur de développement", "Élément à compléter"],
   );
   assert.deepEqual(placeholdersIn("Texte finalisé par l'équipe."), []);
+});
+
+function poolWithPipeline(status) {
+  const now = new Date();
+  return { async query() { return { rows: status ? [{ id: "p", tender_id: "t", status, created_at: now, updated_at: now }] : [] }; } };
+}
+
+test("a step run by the Orchestrator is alive while the analysis runs", async () => {
+  assert.equal(await liveQueueStatus(null, "t", poolWithPipeline("running")), "running");
+  assert.equal(await liveQueueStatus(null, "t", poolWithPipeline("queued")), "running");
+  assert.equal(await liveQueueStatus(null, "t", poolWithPipeline("waiting_human")), null);
+  assert.equal(await liveQueueStatus(null, "t", poolWithPipeline(null)), null);
+  assert.equal(await liveQueueStatus("queued", "t", poolWithPipeline(null)), "queued");
+  const running = { id: "r", status: "running" };
+  assert.equal(effectiveRun(running, await liveQueueStatus(null, "t", poolWithPipeline("running"))).status, "running");
 });

@@ -10,7 +10,7 @@ import {
 } from "@tenderpilot/database";
 import { evaluateApprovalGate } from "./compliance-gate.js";
 import { enqueueOnce, httpError, jobState } from "./queue-jobs.js";
-import { effectiveRun } from "./run-state.js";
+import { effectiveRun, liveQueueStatus } from "./run-state.js";
 
 const FINDING_STATUSES = new Set(["open", "resolved", "accepted_risk"]);
 
@@ -19,10 +19,11 @@ export function createComplianceService({ pool, queue }) {
     const tender = await findTenderById(tenderId, pool);
     if (!tender) throw httpError(404, "Tender not found");
     const proposal = await findProposalByTender(tenderId, pool);
-    const [run, queueStatus] = await Promise.all([
+    const [run, ownStatus] = await Promise.all([
       findLatestComplianceRun(tenderId, pool),
       jobState(queue, `compliance-${tenderId}`),
     ]);
+    const queueStatus = await liveQueueStatus(ownStatus, tenderId, pool);
     const [sections, findings] = proposal
       ? await Promise.all([listProposalSections(proposal.id, pool), listComplianceFindings(proposal.id, pool)])
       : [[], []];
