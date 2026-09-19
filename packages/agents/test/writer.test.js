@@ -195,3 +195,21 @@ test("a section with missing evidence is marked for human review", () => {
   assert.equal(record.status, "needs_review");
   assert.deepEqual(record.missingItems, ["chef de projet de 13 ans"]);
 });
+
+test("a section far over its word budget is sent back for a shorter version", () => {
+  const long = draft([{ text: Array.from({ length: 120 }, () => "mot").join(" "), sourceIds: [] }]);
+  const violations = validateSectionDraft(long, { evidence, requirements: [], maxWords: 80 });
+  assert.ok(violations.some((item) => /Section trop longue \(120 mots pour 80 visés\)/.test(item)));
+  assert.deepEqual(validateSectionDraft(long, { evidence, requirements: [], maxWords: 100 }).filter((item) => /trop longue/.test(item)), []);
+});
+
+test("a duration from the tender listed as missing is sent back as a commitment", () => {
+  const planning = requirement("Conception UX et maquettage : 28 jours. Développement iOS et Android : 37 unités.", { category: "schedule" });
+  const listed = draft([{ text: "Nous réaliserons la conception UX.", sourceIds: [] }], {
+    missingItems: ["preuve directe de réalisation de la conception UX et du maquettage en 28 jours"],
+  });
+  const violations = validateSectionDraft(listed, { evidence, requirements: [planning] });
+  assert.ok(violations.some((item) => /engagement à formuler/.test(item)));
+  const realGap = draft([{ text: "[À COMPLÉTER : 2 références en santé]", sourceIds: [] }], { missingItems: ["2 références en santé"] });
+  assert.deepEqual(validateSectionDraft(realGap, { evidence, requirements: [planning] }).filter((item) => /engagement/.test(item)), []);
+});

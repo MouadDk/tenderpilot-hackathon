@@ -15,9 +15,11 @@ export function normalizeText(value) {
  * (mémoire, références, CV, planning) and what the scoring grid rewards
  * (méthodologie / PAQ, équipe, références). It is fixed in code, not chosen by the model.
  */
+// maxWords keeps the whole mémoire around 1,300 words (4 to 6 pages, as the organizers expect).
 export const SECTION_PLAN = [
   {
     key: "understanding",
+    maxWords: 170,
     title: "Compréhension du besoin et engagements",
     goal: "Reformuler l'objet du marché, ses enjeux et les engagements contractuels du titulaire, puis présenter brièvement l'entreprise.",
     companyEvidence: ["profile", "past_proposals"],
@@ -25,6 +27,7 @@ export const SECTION_PLAN = [
   },
   {
     key: "methodology",
+    maxWords: 200,
     title: "Méthodologie et organisation du projet",
     goal: "Décrire la démarche, les phases, la gouvernance et le pilotage du projet en réponse aux exigences techniques.",
     companyEvidence: ["past_proposals"],
@@ -32,6 +35,7 @@ export const SECTION_PLAN = [
   },
   {
     key: "quality",
+    maxWords: 150,
     title: "Plan d'assurance qualité",
     goal: "Présenter le dispositif qualité, la recette, la gestion des non-conformités et les certifications détenues par l'entreprise.",
     companyEvidence: ["profile", "past_proposals"],
@@ -39,18 +43,21 @@ export const SECTION_PLAN = [
   },
   {
     key: "team",
+    maxWords: 240,
     title: "Équipe proposée",
     goal: "Présenter l'équipe affectée au marché, profil par profil, en respectant la composition minimale exigée.",
     companyEvidence: ["team"],
   },
   {
     key: "references",
+    maxWords: 220,
     title: "Références similaires",
     goal: "Présenter les références similaires de l'entreprise dans le secteur demandé, avec client, objet, montant, année et attestation de bonne exécution.",
     companyEvidence: ["references"],
   },
   {
     key: "planning",
+    maxWords: 180,
     title: "Planning d'exécution",
     goal: "Présenter le planning, les jalons, les livrables et les réceptions en respectant les délais du marché.",
     companyEvidence: ["past_proposals"],
@@ -58,6 +65,7 @@ export const SECTION_PLAN = [
   },
   {
     key: "means",
+    maxWords: 110,
     title: "Moyens matériels et logiciels",
     goal: "Présenter les moyens matériels, logiciels et outils affectés à l'exécution du marché.",
     companyEvidence: ["past_proposals"],

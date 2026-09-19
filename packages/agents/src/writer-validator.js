@@ -21,6 +21,8 @@ export function factualNumbers(text) {
     .filter((value) => value.replace(/\D/g, "").length >= 2);
 }
 
+const COMMITMENT_QUANTITY = /\b(\d+)\s*(jours?|semaines?|mois|unités?|forfaits?|heures?|sessions?|licences?)\b/i;
+
 function numberSet(texts) {
   return new Set(texts.flatMap((text) => factualNumbers(text)));
 }
@@ -29,8 +31,13 @@ function numberSet(texts) {
  * Checks one section draft against the evidence it was given. Every returned string
  * is a violation that is sent back to the model for one correction attempt.
  */
-export function validateSectionDraft(draft, { evidence, requirements, tenderContext = "", findings = [], staffingPlan = null }) {
+export function validateSectionDraft(draft, { evidence, requirements, tenderContext = "", findings = [], staffingPlan = null, maxWords = null }) {
   const violations = [];
+  // A small margin: the budget is a target, not a reason to cut a necessary fact.
+  const wordCount = draft.paragraphs.reduce((total, paragraph) => total + paragraph.text.split(/\s+/).filter(Boolean).length, 0);
+  if (maxWords && wordCount > Math.round(maxWords * 1.25)) {
+    violations.push(`Section trop longue (${wordCount} mots pour ${maxWords} visés) : supprime les phrases génériques et garde les faits sourcés et les repères À COMPLÉTER.`);
+  }
   const knownGaps = [
     ...findings.filter((item) => item.status === "not_satisfied").map((item) => item.reason),
     ...(staffingPlan ?? []).filter((item) => item.missing > 0)
@@ -51,6 +58,15 @@ export function validateSectionDraft(draft, { evidence, requirements, tenderCont
   const contextNumbers = numberSet([requirementText, tenderContext]);
 
   if (!draft.paragraphs.length) violations.push("La section ne contient aucun paragraphe.");
+
+  // A duration or quantity taken from the tender ("28 jours", "37 unités") is a commitment
+  // to state, never something the company must still provide.
+  for (const item of draft.missingItems) {
+    const commitment = COMMITMENT_QUANTITY.exec(item);
+    if (commitment && new RegExp(`\\b${commitment[1]}\\s*${commitment[2].slice(0, 4)}`, "i").test(requirementText)) {
+      violations.push(`« ${item} » reprend une durée ou une quantité de l'avis : c'est un engagement à formuler, pas un élément à compléter.`);
+    }
+  }
 
   for (const id of draft.addressedRequirementIds) {
     if (!requirementIds.has(id)) violations.push(`L'exigence ${id} n'appartient pas à cette section.`);

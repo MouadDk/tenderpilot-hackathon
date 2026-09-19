@@ -53,6 +53,7 @@ export function createWriterGraph({ modelClient }) {
         tenderContext: state.input.tenderObject ?? "",
         findings: state.input.findings ?? [],
         staffingPlan: state.input.staffingPlan ?? null,
+        maxWords: state.input.section.maxWords ?? null,
       }),
     }))
     .addNode("prepare_retry", async (state) => ({
