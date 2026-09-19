@@ -45,3 +45,6 @@ Thumbs.db
 
 # Past proposals uploaded from the company profile page
 /data/company/
+
+# Internal demo notes, deliberately not published
+/docs/VIDEO_DEMO.md
