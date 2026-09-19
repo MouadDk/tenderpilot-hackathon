@@ -43,6 +43,12 @@ export function acceptModelFindings(output, section, sectionRequirementIds) {
   return output.findings
     .filter((item) => item.quote && comparable(item.quote).length >= 15 && content.includes(comparable(item.quote)))
     .filter((item) => !/\[À COMPLÉTER/i.test(item.quote))
+    // Experience is checked in years against the CV by the Qualifier (organizers' rule): a
+    // model asking for proof of "comparable projects" would contradict that check.
+    .filter((item) => !(section.sectionKey === "team" && /comparables?/i.test(`${item.quote} ${item.message}`)))
+    // Reference counts and attestations are already checked by rules (eliminatory blocker,
+    // hidden shortfall, action before submission): a model finding would only duplicate them.
+    .filter((item) => !(section.sectionKey === "references" && /attest/i.test(`${item.quote} ${item.message}`)))
     .slice(0, 5)
     .map((item) => ({
       severity: MODEL_SEVERITY[item.code],

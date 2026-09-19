@@ -319,9 +319,13 @@ export function evaluateComplianceRules({ sections, requirements, qualification,
   const seenPieces = new Set();
   const orderedMatches = [...(qualification?.evidenceMatches ?? [])]
     .sort((left, right) => Number(right.status === "not_satisfied") - Number(left.status === "not_satisfied"));
+  // The sworn statement is often required alone and inside the dossier list: one action.
+  const declarationInDossier = orderedMatches.some((match) => (match.matchedValue?.submissionActions ?? [])
+    .some((action) => /déclaration sur l.honneur/i.test(action)));
   for (const match of orderedMatches) {
     const requirement = requirementsById.get(match.requirementId);
     if (!requirement) continue;
+    if (declarationInDossier && match.matchedValue?.submissionAction) continue;
     const actions = match.matchedValue?.submissionActions ?? [];
     if (!actions.length) {
       if (match.requirementNature !== "submission_document" || match.status === "satisfied") continue;

@@ -1,4 +1,4 @@
-export const COMPLIANCE_PROMPT_VERSION = "compliance-v2";
+export const COMPLIANCE_PROMPT_VERSION = "compliance-v3";
 
 export const COMPLIANCE_SYSTEM_PROMPT = `Tu es l'agent Compliance de TenderPilot. Tu relis UNE section d'un mémoire technique rédigé pour un appel d'offres public marocain.
 
@@ -17,6 +17,7 @@ Règles:
 7. message est en français, court et précis, et dit quoi corriger.
 8. Un écart déclaré honnêtement par l'entreprise (par exemple "nous proposons deux ingénieurs" suivi d'un repère [À COMPLÉTER] pour le troisième) n'est ni une contradiction ni une réponse évasive: ne le signale pas.
 9. Une affirmation reprise d'une preuve de companyEvidence (secteurs couverts, clients, montants, profils) n'est pas une affirmation non prouvée.
+10. L'expérience d'un profil se juge en années sur son CV (contrôle déjà fait par le code): ne demande jamais de preuve de « projets comparables » pour un profil présenté avec ses années.
 
 La réponse doit respecter exactement le schéma JSON fourni.`;
 

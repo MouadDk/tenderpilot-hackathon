@@ -164,3 +164,39 @@ test("human decisions survive a new review only when the text cannot prove them 
   ], previous);
   assert.deepEqual(next.map((item) => item.status), ["resolved", "open", "accepted_risk"]);
 });
+
+test("a model finding asking to prove 'comparable projects' for a profile is dropped", () => {
+  const team = section("team", "C.Y., chef de projet, justifiant de 12 années d'expérience en conduite de projets comparables, pilotera le projet.");
+  const accepted = acceptModelFindings({
+    findings: [
+      { code: "UNSUPPORTED_CLAIM", requirementId: null, quote: "12 années d'expérience en conduite de projets comparables", message: "La preuve confirme 12 ans, mais pas l'expérience en projets comparables." },
+      { code: "UNSUPPORTED_CLAIM", requirementId: null, quote: "C.Y., chef de projet, justifiant de 12 années", message: "Autre problème réel." },
+    ],
+  }, team, new Set());
+  assert.equal(accepted.length, 1);
+  assert.equal(accepted[0].message, "Autre problème réel.");
+});
+
+test("the sworn statement required alone and in the dossier list is one action", () => {
+  const requirement = (statement) => ({ id: randomUUID(), statement, category: "administrative", severity: "mandatory", sourcePage: 2, sourceExcerpt: statement, confidence: 1 });
+  const alone = requirement("Produire une déclaration sur l'honneur attestant que le concurrent n'est pas en liquidation.");
+  const dossier = requirement("Le dossier administratif comprend la déclaration sur l'honneur et l'attestation fiscale.");
+  const qualification = {
+    decision: "go", blockerRequirementIds: [],
+    evidenceMatches: [
+      { requirementId: alone.id, status: "needs_review", requirementNature: "submission_document", reason: "La déclaration sur l'honneur doit être générée.", matchedValue: { submissionAction: "generate_sign_and_attach" } },
+      { requirementId: dossier.id, status: "needs_review", requirementNature: "submission_document", reason: "Dossier", matchedValue: { submissionActions: ["générer et signer la déclaration sur l'honneur"] } },
+    ],
+  };
+  const findings = evaluateComplianceRules({ sections: allSections(), requirements: [alone, dossier], qualification, company });
+  const declarations = findings.filter((item) => item.code === "SUBMISSION_ACTION" && /déclaration sur l.honneur/i.test(item.message));
+  assert.equal(declarations.length, 1);
+});
+
+test("model findings about attestations or reference counts in the references section are left to the rules", () => {
+  const references = section("references", "Nous disposons de quatre références attestées dans le secteur énergie, réalisées récemment.");
+  const accepted = acceptModelFindings({
+    findings: [{ code: "CONTRADICTION_WITH_TENDER", requirementId: null, quote: "quatre références attestées dans le secteur énergie", message: "L'exigence demande 6 références attestées." }],
+  }, references, new Set());
+  assert.equal(accepted.length, 0);
+});
