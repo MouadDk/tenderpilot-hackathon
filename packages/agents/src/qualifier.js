@@ -123,6 +123,21 @@ export function buildQualification(tenderId, matches, requirements, submissionDa
   });
 }
 
+/** Runs `task` over `items` with at most `limit` in flight; results keep the input order. */
+async function mapWithConcurrency(items, limit, task) {
+  const results = new Array(items.length);
+  let next = 0;
+  async function lane() {
+    while (next < items.length) {
+      const index = next;
+      next += 1;
+      results[index] = await task(items[index]);
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, lane));
+  return results;
+}
+
 export async function qualifyTender({
   tenderId,
   requirements,
@@ -130,6 +145,7 @@ export async function qualifyTender({
   embeddingClient = createEmbeddingClient(),
   modelClient = createQualifierModelClient(),
   search = searchCompanyKnowledge,
+  concurrency = 6,
 }) {
   if (!requirements.length) throw new Error("The tender has no requirements to qualify");
   const [profile, documents, references, team] = await Promise.all([
@@ -140,27 +156,24 @@ export async function qualifyTender({
   ]);
   const company = { profile, documents, references, team };
   const submissionDate = findSubmissionDate(requirements);
-  const matches = [];
-  let deterministicMatches = 0;
-  let semanticMatches = 0;
-
-  for (const requirement of requirements) {
+  // Requirements are independent: the model calls run in parallel, the order is kept.
+  const evaluated = await mapWithConcurrency(requirements, concurrency, async (requirement) => {
     const requirementNature = classifyRequirementNature(requirement);
     const deterministic = evaluateDeterministicRequirement(requirement, company, { submissionDate });
     if (deterministic) {
       const hasSubmissionActions = Array.isArray(deterministic.matchedValue?.submissionActions)
         && deterministic.matchedValue.submissionActions.length > 0;
-      matches.push(finalMatch({
-        ...deterministic,
-        requirementNature,
-        actionRequired: hasSubmissionActions || (requirementNature !== "eligibility" && deterministic.status !== "satisfied"),
-      }));
-      deterministicMatches += 1;
-      continue;
+      return {
+        kind: "deterministic",
+        match: finalMatch({
+          ...deterministic,
+          requirementNature,
+          actionRequired: hasSubmissionActions || (requirementNature !== "eligibility" && deterministic.status !== "satisfied"),
+        }),
+      };
     }
     if (!semanticCategories.has(requirement.category)) {
-      matches.push(reviewOnlyMatch(requirement, requirementNature));
-      continue;
+      return { kind: "review", match: reviewOnlyMatch(requirement, requirementNature) };
     }
     const evidence = await search(requirement.statement, {
       pool,
@@ -175,17 +188,22 @@ export async function qualifyTender({
       .filter(Boolean)
       .map(internalSource);
     const status = result.status === "satisfied" && selected.length === 0 ? "unknown" : result.status;
-    matches.push(finalMatch({
-      requirementId: requirement.id,
-      status,
-      sources: selected,
-      reason: status === result.status ? result.reason : "Le modèle a proposé une satisfaction sans source autorisée; le résultat a été ramené à inconnu.",
-      confidence: status === result.status ? result.confidence : 1,
-      requirementNature,
-      actionRequired: status !== "satisfied",
-    }));
-    semanticMatches += 1;
-  }
+    return {
+      kind: "semantic",
+      match: finalMatch({
+        requirementId: requirement.id,
+        status,
+        sources: selected,
+        reason: status === result.status ? result.reason : "Le modèle a proposé une satisfaction sans source autorisée; le résultat a été ramené à inconnu.",
+        confidence: status === result.status ? result.confidence : 1,
+        requirementNature,
+        actionRequired: status !== "satisfied",
+      }),
+    };
+  });
+  const matches = evaluated.map((item) => item.match);
+  const deterministicMatches = evaluated.filter((item) => item.kind === "deterministic").length;
+  const semanticMatches = evaluated.filter((item) => item.kind === "semantic").length;
 
   return {
     qualification: buildQualification(tenderId, matches, requirements, submissionDate),
