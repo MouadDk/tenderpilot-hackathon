@@ -9,12 +9,14 @@ import { createKnowledgeService } from "./services/knowledge.js";
 import { createQualificationService } from "./services/qualification.js";
 import { createProposalService } from "./services/proposals.js";
 import { createComplianceService } from "./services/compliance.js";
+import { createPipelineService } from "./services/pipeline.js";
 
 export const EXTRACTION_QUEUE = "tender-extraction";
 export const ANALYSIS_QUEUE = "tender-analysis";
 export const QUALIFICATION_QUEUE = "tender-qualification";
 export const WRITER_QUEUE = "proposal-writer";
 export const COMPLIANCE_QUEUE = "proposal-compliance";
+export const ORCHESTRATOR_QUEUE = "tender-orchestrator";
 
 export function createApiInfrastructure() {
   const pool = getPool();
@@ -33,6 +35,7 @@ export function createApiInfrastructure() {
   const qualificationQueue = new Queue(QUALIFICATION_QUEUE, { connection: queueRedis });
   const writerQueue = new Queue(WRITER_QUEUE, { connection: queueRedis });
   const complianceQueue = new Queue(COMPLIANCE_QUEUE, { connection: queueRedis });
+  const orchestratorQueue = new Queue(ORCHESTRATOR_QUEUE, { connection: queueRedis });
   const workspaceRoot = fileURLToPath(new URL("../../../", import.meta.url));
   const uploadDirectory = process.env.UPLOAD_DIR || "data/uploads";
   const ocrServiceUrl = process.env.OCR_SERVICE_URL || "http://localhost:8081";
@@ -61,12 +64,14 @@ export function createApiInfrastructure() {
     qualificationService: createQualificationService({ pool, queue: qualificationQueue }),
     proposalService: createProposalService({ pool, queue: writerQueue }),
     complianceService: createComplianceService({ pool, queue: complianceQueue }),
+    pipelineService: createPipelineService({ pool, queue: orchestratorQueue }),
     async close() {
       await queue.close();
       await analysisQueue.close();
       await qualificationQueue.close();
       await writerQueue.close();
       await complianceQueue.close();
+      await orchestratorQueue.close();
       queueRedis.disconnect();
       if (redis.status !== "end") redis.disconnect();
       await pool.end();

@@ -6,9 +6,10 @@
   "scripts": {
     "start": "node --env-file=../../.env src/index.js",
     "dev": "node --watch --env-file=../../.env src/index.js",
-    "check": "node --check src/index.js && node --check src/worker.js"
+    "check": "node --check src/index.js && node --check src/worker.js && node --check src/steps.js && node --check src/orchestration.js"
   },
   "dependencies": {
+    "@langchain/langgraph-checkpoint-postgres": "^1.0.5",
     "@tenderpilot/agents": "workspace:*",
     "@tenderpilot/contracts": "workspace:*",
     "@tenderpilot/database": "workspace:*",

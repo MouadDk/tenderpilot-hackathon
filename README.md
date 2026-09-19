@@ -82,6 +82,8 @@ docs/
 - ✅ **[Workflow AI Phase B2](docs/AI_PHASE_B2_QUALIFIER_WORKFLOW.md)** : Qualification hybride, règles déterministes, preuves GPT-5.5 et décision Go / No-Go testable.
 - ✍️ **[Workflow AI Phase C](docs/AI_PHASE_C_WRITER_WORKFLOW.md)** : Rédaction du mémoire technique section par section, validateur anti-invention, revue humaine et export DOCX.
 - 🛡️ **[Workflow AI Phase D](docs/AI_PHASE_D_COMPLIANCE_WORKFLOW.md)** : Revue de conformité, boucle de correction Writer–Compliance et validation finale refusée tant qu'un point bloquant reste ouvert.
+- 🧭 **[Workflow AI Phase E](docs/AI_PHASE_E_ORCHESTRATOR_WORKFLOW.md)** : Orchestrator LangGraph : un clic lance tous les agents, reprise après panne via checkpoints Postgres, escalade humaine au No-Go.
+- 📘 **[Comment fonctionne TenderPilot](docs/HOW_TENDERPILOT_WORKS.md)** : ce que chaque agent voit, fait, et qui le vérifie, en diagrammes.
 - 🌿 **[Conventions Git](docs/GIT_WORKFLOW.md)** : Stratégie de branches, préfixes de commit et versionnage.
 
 ## Getting started
@@ -206,4 +208,5 @@ The hackathon dataset and cahier des charges are intentionally excluded from Git
 - [x] Proposal generation and human review workflow (Milestone 3)
 - [x] DOCX export of the reviewed proposal (Milestone 3)
 - [x] Compliance agent, Writer–Compliance revision loop, and final validation gate (Milestone 3)
+- [x] Orchestrator: one-click LangGraph pipeline with retries, Postgres checkpoints, and human escalation (Milestone 3)
 - [x] Docker-based end-to-end production demo: `docker compose up --build` (Milestone 4)

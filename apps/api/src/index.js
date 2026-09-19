@@ -20,6 +20,7 @@ const app = buildApp({
   qualificationService: infrastructure.qualificationService,
   proposalService: infrastructure.proposalService,
   complianceService: infrastructure.complianceService,
+  pipelineService: infrastructure.pipelineService,
 });
 
 app.addHook("onClose", () => infrastructure.close());

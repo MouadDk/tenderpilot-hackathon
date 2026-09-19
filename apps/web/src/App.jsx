@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { ProposalPanel } from "./ProposalPanel.jsx";
+import { PipelinePanel } from "./PipelinePanel.jsx";
 
 function normalizeMatchText(value) {
   return String(value || "")
@@ -468,6 +469,12 @@ export function App() {
                     </a>
                   </div>
                 </div>
+
+                <PipelinePanel
+                  key={selectedTender.id}
+                  tenderId={selectedTender.id}
+                  onOpenProposal={() => setReviewMode("proposal")}
+                />
 
                 {selectedTender.errorMessage && <p className="error-message">{selectedTender.errorMessage}</p>}
                 {analysisError && <p className="error-message">{analysisError}</p>}

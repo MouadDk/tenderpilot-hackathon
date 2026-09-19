@@ -388,6 +388,31 @@ flowchart LR
 
 ---
 
+## 8b. ORCHESTRATOR agent — one click runs everything
+
+```mermaid
+flowchart TD
+    B(["👤 Analyser l'appel d'offres"]) --> P["Plan: OCR → Extractor → Qualifier → Décision → Writer → Compliance"]
+    P --> R{"Result already up to date?"}
+    R -->|"yes"| SK["Step reused (no AI cost)"]
+    R -->|"no"| RUN["Agent runs"]
+    RUN -->|"error"| RT["Automatic retry"]
+    RT -->|"error again"| ESC["Stops with a clear message:<br/>👤 Reprendre à l'étape en échec"]
+    RUN --> CP[("State checkpointed in Postgres<br/>after every step")]
+    SK --> CP
+    CP --> D{"Decision not Go?"}
+    D -->|"yes"| ASK["⏸ Pauses and asks the human:<br/>continue or stop"]
+    D -->|"no"| NEXT["Next step"]
+    ASK --> NEXT
+    CRASH["💥 Crash / restart"] --> RES["Resumes from the last checkpoint"]
+```
+
+- **Plans:** one LangGraph graph holds the whole analysis and decides the next step.
+- **Relaunches failing agents:** a retry policy on every step, plus resume from the Postgres checkpoint after a crash.
+- **Escalates to the human:** a LangGraph `interrupt` at the Go / No-Go decision, and a clear stop when an agent keeps failing.
+
+---
+
 ## 9. Where things run
 
 ```mermaid
@@ -417,10 +442,11 @@ flowchart LR
 | Qualifier | GPT-5.5 (+ embeddings) | One requirement + 6 retrieved company passages + deadline | Judges requirements no rule can check | Decide Go / No-Go | Code: only cited, provided sources count; the decision is computed in code |
 | Writer | GPT-4.1 | One section: requirements, Qualifier findings, staffing plan, allowed evidence, human guidance | Writes paragraphs linked to sources, marks gaps | Invent facts, overwrite a human section | Code validator (6 checks), one retry; then a human |
 | Compliance | GPT-5.5 | One section: its text, its requirements, its cited sources | Finds contradictions, unproven claims, vague answers | Approve the proposal | Code: the quote must exist verbatim; the gate is in code; the final decision is human |
+| Orchestrator | LangGraph (no LLM of its own) | The analysis state: which steps are done, the decision, the human answer | Plans the steps, retries failures, pauses for a human, resumes after a crash | Judge requirements or write content | Its state is checkpointed in Postgres; every pause waits for a human answer |
 
 ## 11. Five points to say to the jury
 
-1. **Four agents with separate jobs**, connected by data contracts (Zod schemas). The Extractor never judges, the Qualifier never writes, the Writer never approves, and Compliance never validates alone.
+1. **Five agents with separate jobs**, connected by data contracts (Zod schemas). The Extractor never judges, the Qualifier never writes, the Writer never approves, Compliance never validates alone, and the Orchestrator only plans, retries, and escalates.
 2. **Traceability everywhere:** every requirement points to a page and an exact quotation; every company claim points to a reference, a CV, or the profile.
 3. **The AI proposes, the code verifies:** numbers, dates, certifications, counts, and the Go / No-Go decision are computed or checked in code.
 4. **Honest about gaps:** missing evidence becomes `[À COMPLÉTER]`, a blocker, or "needs review", never an invented answer.

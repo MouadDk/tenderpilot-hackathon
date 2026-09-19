@@ -178,6 +178,7 @@ export async function generateProposal({
   tenderId,
   pool,
   force = false,
+  onlyMissing = false,
   modelClient = createWriterModelClient(),
   embeddingClient = createEmbeddingClient(),
   search = searchCompanyKnowledge,
@@ -205,6 +206,8 @@ export async function generateProposal({
       protectedCount += 1;
       continue;
     }
+    // Resuming after an interruption: keep the sections already written.
+    if (current && onlyMissing) continue;
     const input = await buildSectionInput(section, context, { proposalSections, revisions, pool, search, embeddingClient });
     const result = await graph.invoke({ input });
     const record = buildSectionRecord({
