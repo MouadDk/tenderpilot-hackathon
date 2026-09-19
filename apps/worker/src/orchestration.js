@@ -4,6 +4,7 @@ import {
   findPipelineRun,
   findProposalByTender,
   findTenderById,
+  findTenderInsights,
   listProposalSections,
   listRequirements,
   listTenderPages,
@@ -26,6 +27,11 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
  */
 export function ingestionTimeoutFor(pageCount, { minimumMs = 10 * 60_000, perPageMs = 45_000 } = {}) {
   return Math.max(minimumMs, (pageCount || 0) * perPageMs);
+}
+
+function contradictionNote(count) {
+  if (count === null || count === undefined) return "";
+  return count ? `; ${count} contradiction(s) interne(s) détectée(s) dans le dossier` : "; aucune contradiction interne détectée";
 }
 
 export function createOrchestrationSteps({ pool, agentSteps, workspaceRoot = process.cwd(), ingestionTimeoutMs, pollMs = 3000 }) {
@@ -69,14 +75,19 @@ export function createOrchestrationSteps({ pool, agentSteps, workspaceRoot = pro
 
     async extract({ tenderId, fresh }) {
       const existing = await listRequirements(tenderId, pool);
-      if (existing.length && !fresh) return { status: "skipped", message: `${existing.length} exigences déjà extraites et citées.` };
+      if (existing.length && !fresh) {
+        // Requirements extracted before the cross-check existed: run it once.
+        const insights = await findTenderInsights(tenderId, pool);
+        const contradictions = insights.contradictions ? insights.contradictions.length : await agentSteps.crossCheck(tenderId);
+        return { status: "skipped", message: `${existing.length} exigences déjà extraites et citées${contradictionNote(contradictions)}.` };
+      }
       const result = await agentSteps.extractRequirements(tenderId);
       if (!result.requirementsAccepted) {
         throw userFailure("Aucune exigence n'a pu être extraite avec une citation vérifiable : le texte lu ne contient pas d'exigence exploitable. Vérifiez la lisibilité du document.");
       }
       return {
         status: "done",
-        message: `${result.requirementsAccepted} exigences extraites${result.requirementsRejected ? `, ${result.requirementsRejected} citation(s) rejetée(s)` : ""}.`,
+        message: `${result.requirementsAccepted} exigences extraites${result.requirementsRejected ? `, ${result.requirementsRejected} citation(s) rejetée(s)` : ""}${contradictionNote(result.contradictions)}.`,
       };
     },
 
@@ -89,6 +100,7 @@ export function createOrchestrationSteps({ pool, agentSteps, workspaceRoot = pro
         ran = true;
       }
       const qualification = ran ? await findLatestQualification(tenderId, pool) : existing;
+      if (!ran && !(await findTenderInsights(tenderId, pool)).marketComparison) await agentSteps.compareMarkets(tenderId);
       const byId = new Map(requirements.map((item) => [item.id, item]));
       const blockers = qualification.blockerRequirementIds
         .map((id) => byId.get(id))

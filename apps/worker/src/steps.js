@@ -17,7 +17,9 @@ import {
   listTenderPages,
   replaceRequirements,
   replaceTenderPages,
+  saveMarketComparison,
   saveQualification,
+  saveTenderContradictions,
   updateTenderStatus,
 } from "@tenderpilot/database";
 import {
@@ -25,6 +27,9 @@ import {
   EXTRACTOR_PROMPT_VERSION,
   QUALIFIER_PROMPT_VERSION,
   WRITER_PROMPT_VERSION,
+  compareTenderWithPastContracts,
+  createConsistencyModelClient,
+  detectCpsContradictions,
   describeFailure,
   createExtractorModelClient,
   createQualifierModelClient,
@@ -50,7 +55,39 @@ export function createAgentSteps({ pool, workspaceRoot, redis }) {
   const ocrCache = redis ? createRedisOcrCache(redis) : null;
   // Same JSON-with-expiry store for the deterministic LLM calls (Extractor, Qualifier).
   const llmCache = redis ? createRedisOcrCache(redis, { ttlSeconds: 7 * 24 * 60 * 60 }) : null;
-  return {
+  const steps = {
+    /**
+     * Bonus: contradictions inside the CPS (code checks + model proposals validated by code).
+     * Never fails the analysis: the requirements are already saved when it runs.
+     */
+    async crossCheck(tenderId) {
+      try {
+        const [pages, requirements] = await Promise.all([listTenderPages(tenderId, pool), listRequirements(tenderId, pool)]);
+        const result = await detectCpsContradictions({
+          pages,
+          requirements,
+          modelClient: createConsistencyModelClient({ cache: llmCache }),
+        });
+        await saveTenderContradictions(tenderId, result, pool);
+        return result.contradictions.length;
+      } catch (error) {
+        console.error(`CPS cross-check failed for ${tenderId}: ${error.message}`);
+        return null;
+      }
+    },
+
+    /** Bonus: comparison with the company's similar past contracts. Never fails the analysis. */
+    async compareMarkets(tenderId) {
+      try {
+        const comparison = await compareTenderWithPastContracts({ tenderId, pool });
+        await saveMarketComparison(tenderId, comparison, pool);
+        return comparison.similar.length;
+      } catch (error) {
+        console.error(`Market comparison failed for ${tenderId}: ${error.message}`);
+        return null;
+      }
+    },
+
     async extractPages(tenderId) {
       const tender = await findTenderById(tenderId, pool);
       if (!tender) throw new Error(`Tender ${tenderId} was not found`);
@@ -108,6 +145,7 @@ export function createAgentSteps({ pool, workspaceRoot, redis }) {
         const result = await extractTenderRequirements({ tenderId, pages, modelClient: createExtractorModelClient({ cache: llmCache }) });
         await replaceRequirements(tenderId, result.requirements, pool);
         const status = result.needsReview ? "needs_review" : "completed";
+        const contradictions = await steps.crossCheck(tenderId);
         await completeLlmRun(runId, {
           status,
           rawResponse: result.rawResponses,
@@ -115,7 +153,7 @@ export function createAgentSteps({ pool, workspaceRoot, redis }) {
           requirementsAccepted: result.requirements.length,
           warnings: result.warnings,
         }, pool);
-        return { tenderId, status, requirementsAccepted: result.requirements.length, requirementsRejected: result.rejectedCount };
+        return { tenderId, status, requirementsAccepted: result.requirements.length, requirementsRejected: result.rejectedCount, contradictions };
       } catch (error) {
         await completeLlmRun(runId, { status: "failed", requirementsTotal: 0, requirementsAccepted: 0, warnings: [], errorMessage: error.message }, pool);
         throw error;
@@ -143,11 +181,13 @@ export function createAgentSteps({ pool, workspaceRoot, redis }) {
           deterministicMatches: result.deterministicMatches,
           semanticMatches: result.semanticMatches,
         }, pool);
+        const similarContracts = await steps.compareMarkets(tenderId);
         return {
           tenderId,
           decision: result.qualification.decision,
           score: result.qualification.score,
           blockers: result.qualification.blockerRequirementIds.length,
+          similarContracts,
         };
       } catch (error) {
         await completeQualificationRun(runId, { status: "failed", errorMessage: error.message }, pool);
@@ -212,4 +252,5 @@ export function createAgentSteps({ pool, workspaceRoot, redis }) {
       }
     },
   };
+  return steps;
 }

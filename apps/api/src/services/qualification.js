@@ -2,6 +2,7 @@ import {
   findLatestQualification,
   findLatestQualificationRun,
   findTenderById,
+  findTenderInsights,
   listRequirements,
 } from "@tenderpilot/database";
 import { effectiveRun, liveQueueStatus } from "./run-state.js";
@@ -38,11 +39,12 @@ export function createQualificationService({ pool, queue }) {
       const tender = await findTenderById(tenderId, pool);
       if (!tender) throw httpError(404, "Tender not found");
       const jobId = `qualify-tender-${tenderId}`;
-      const [requirements, qualification, run, job] = await Promise.all([
+      const [requirements, qualification, run, job, insights] = await Promise.all([
         listRequirements(tenderId, pool),
         findLatestQualification(tenderId, pool),
         findLatestQualificationRun(tenderId, pool),
         queue.getJob(jobId),
+        findTenderInsights(tenderId, pool),
       ]);
       let queueStatus = null;
       if (job) {
@@ -51,7 +53,7 @@ export function createQualificationService({ pool, queue }) {
         if (state === "active") queueStatus = "running";
       }
       queueStatus = await liveQueueStatus(queueStatus, tenderId, pool, run);
-      return { tenderId, queueStatus, run: effectiveRun(run, queueStatus), qualification, requirements };
+      return { tenderId, queueStatus, run: effectiveRun(run, queueStatus), qualification, requirements, insights };
     },
   };
 }

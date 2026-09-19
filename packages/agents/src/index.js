@@ -18,3 +18,6 @@ export * from "./compliance-rules.js";
 export * from "./compliance.js";
 export * from "./failures.js";
 export * from "./orchestrator.js";
+export * from "./consistency-prompt.js";
+export * from "./cps-consistency.js";
+export * from "./market-comparison.js";
