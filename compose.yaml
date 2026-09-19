@@ -92,6 +92,8 @@ services:
   worker:
     <<: *app
     command: ["node", "apps/worker/src/index.js"]
+    # Lets an agent step finish before shutdown; an interrupted analysis resumes from its checkpoint.
+    stop_grace_period: 60s
     depends_on:
       api:
         condition: service_healthy
