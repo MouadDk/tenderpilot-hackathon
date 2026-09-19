@@ -28,7 +28,7 @@ import {
   buildStaffingPlan,
   extractTenderObject,
 } from "./writer-sections.js";
-import { formatWriterFeedback, validateSectionDraft } from "./writer-validator.js";
+import { dropFalseGaps, formatWriterFeedback, validateSectionDraft } from "./writer-validator.js";
 
 const MAX_ATTEMPTS = 2;
 
@@ -40,11 +40,20 @@ const WriterState = Annotation.Root({
   violations: Annotation({ reducer: (_left, right) => right, default: () => [] }),
 });
 
-/** Draft → validate → (one correction) loop for a single proposal section. */
+/** Draft → drop false gaps (code) → validate → (one correction) loop for a single proposal section. */
 export function createWriterGraph({ modelClient }) {
   return new StateGraph(WriterState)
     .addNode("write_draft", async (state) => ({
       draft: await modelClient.draft({ input: state.input, feedback: state.feedback }),
+    }))
+    // Commitments, covered profiles and out-of-scope reference claims are removed by code:
+    // the model does not always follow the rule, and a stuck warning blocked the approval.
+    .addNode("drop_false_gaps", async (state) => ({
+      draft: dropFalseGaps(state.draft, {
+        requirements: state.input.requirements,
+        staffingPlan: state.input.staffingPlan ?? null,
+        sectionKey: state.input.section.key ?? null,
+      }).draft,
     }))
     .addNode("validate", async (state) => ({
       violations: validateSectionDraft(state.draft, {
@@ -62,7 +71,8 @@ export function createWriterGraph({ modelClient }) {
       feedback: formatWriterFeedback(state.violations),
     }))
     .addEdge(START, "write_draft")
-    .addEdge("write_draft", "validate")
+    .addEdge("write_draft", "drop_false_gaps")
+    .addEdge("drop_false_gaps", "validate")
     .addConditionalEdges(
       "validate",
       (state) => (state.violations.length && state.attempt < MAX_ATTEMPTS ? "retry" : "done"),

@@ -64,6 +64,44 @@ function coveredRoleClaim(item, staffingPlan) {
   return Boolean(role && role.missing === 0);
 }
 
+/**
+ * Why a "missing" item is not a gap the company must fill, or null when it is a real gap:
+ * a commitment or tender rule, a profile the staffing plan covers, or a reference claim
+ * made by a section that does not receive the company's references.
+ */
+export function falseGapReason(item, { requirementText = "", staffingPlan = null, sectionKey = null } = {}) {
+  const commitment = commitmentReason(item, requirementText);
+  if (commitment) return `${commitment} : c'est un engagement à formuler (« Nous nous engageons à… »), pas un élément à compléter.`;
+  if (coveredRoleClaim(item, staffingPlan)) {
+    return ": ce profil est couvert par le plan d'affectation calculé (CV conforme à l'expérience minimale exigée).";
+  }
+  if (sectionKey && !SECTIONS_WITH_REFERENCES.has(sectionKey) && REFERENCE_CLAIM.test(item)) {
+    return ": les références de l'entreprise sont présentées et contrôlées dans la section « Références similaires ».";
+  }
+  return null;
+}
+
+/**
+ * Removes false gaps from a draft, in code: the item and its "[À COMPLÉTER : …]" marker.
+ * Removing a marker never adds a claim, so this is safe; asking the model again was not
+ * reliable. Real gaps are left untouched.
+ */
+export function dropFalseGaps(draft, { requirements = [], staffingPlan = null, sectionKey = null } = {}) {
+  const requirementText = requirements.map((item) => item.statement).join(" ");
+  const isFalse = (text) => Boolean(falseGapReason(text, { requirementText, staffingPlan, sectionKey }));
+  const dropped = draft.missingItems.filter(isFalse);
+  const paragraphs = draft.paragraphs
+    .map((paragraph) => ({
+      ...paragraph,
+      text: paragraph.text
+        .replace(PLACEHOLDER, (marker) => (isFalse(marker.replace(/^\[À COMPLÉTER\s*:?\s*/i, "").replace(/\]$/, "")) ? "" : marker))
+        .replace(/[ \t]{2,}/g, " ")
+        .trim(),
+    }))
+    .filter((paragraph) => paragraph.text);
+  return { draft: { ...draft, paragraphs, missingItems: draft.missingItems.filter((item) => !isFalse(item)) }, dropped };
+}
+
 function numberSet(texts) {
   return new Set(texts.flatMap((text) => factualNumbers(text)));
 }
@@ -100,17 +138,10 @@ export function validateSectionDraft(draft, { evidence, requirements, tenderCont
 
   if (!draft.paragraphs.length) violations.push("La section ne contient aucun paragraphe.");
 
-  // A duration or quantity taken from the tender ("28 jours", "37 unités") is a commitment
-  // to state, never something the company must still provide.
+  // Normally removed beforehand by dropFalseGaps; kept here so a draft is never accepted with one.
   for (const item of draft.missingItems) {
-    const reason = commitmentReason(item, requirementText);
-    if (reason) {
-      violations.push(`« ${item} » ${reason} : c'est un engagement à formuler (« Nous nous engageons à… »), pas un élément à compléter. Retire-le de missingItems et du texte.`);
-    } else if (coveredRoleClaim(item, staffingPlan)) {
-      violations.push(`« ${item} » : ce profil est couvert par le plan d'affectation calculé (CV conformes à l'expérience minimale exigée). Présente le profil affecté avec ses années d'expérience au lieu de le signaler comme manquant.`);
-    } else if (sectionKey && !SECTIONS_WITH_REFERENCES.has(sectionKey) && REFERENCE_CLAIM.test(item)) {
-      violations.push(`« ${item} » : les références de l'entreprise sont présentées et contrôlées dans la section « Références similaires », pas ici. Retire-le de missingItems et du texte.`);
-    }
+    const reason = falseGapReason(item, { requirementText, staffingPlan, sectionKey });
+    if (reason) violations.push(`« ${item} » ${reason}`);
   }
 
   for (const id of draft.addressedRequirementIds) {

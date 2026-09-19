@@ -5,6 +5,7 @@ import {
   assignRequirementsToSections,
   buildSectionRecord,
   createWriterGraph,
+  dropFalseGaps,
   evaluateDeterministicRequirement,
   factualNumbers,
   parseTeamComposition,
@@ -256,4 +257,35 @@ test("an experience gap on a role the staffing plan covers is refused, a real sh
   );
   assert.ok(violationsFor("preuve de conduite de projets comparables par le chef de projet").some((item) => /couvert par le plan d'affectation/.test(item)));
   assert.ok(!violationsFor("1 ingénieur de développement supplémentaire avec 4 ans d'expérience").some((item) => /couvert par le plan d'affectation/.test(item)));
+});
+
+test("false gaps are removed by code, with their markers; real gaps stay", () => {
+  const tender = requirement("Livrables : rapport d'audit, plan de remédiation, échéance M+3.", { category: "technical" });
+  const promise = "preuve de réalisation effective de rapports d'audit et de plan de remédiation sur des missions similaires";
+  const real = "liste précise des outils matériels et logiciels affectés au marché";
+  const { draft: cleaned, dropped } = dropFalseGaps(draft([
+    { text: "Nous remettrons un rapport d'audit et un plan de remédiation.", sourceIds: [] },
+    { text: `[À COMPLÉTER : ${promise}]`, sourceIds: [] },
+    { text: `Outils : [À COMPLÉTER : ${real}]`, sourceIds: [] },
+  ], { missingItems: [promise, real] }), { requirements: [tender], sectionKey: "methodology" });
+  assert.deepEqual(dropped, [promise]);
+  assert.deepEqual(cleaned.missingItems, [real]);
+  assert.equal(cleaned.paragraphs.length, 2);
+  assert.ok(cleaned.paragraphs[1].text.includes(real));
+  assert.ok(!JSON.stringify(cleaned).includes("missions similaires"));
+});
+
+test("the Writer graph removes a false gap the model keeps writing, so the section is not blocked", async () => {
+  const promise = "preuve de livraison du rapport d'audit";
+  const modelClient = {
+    async draft() {
+      return { paragraphs: [{ text: `Nous remettrons le rapport. [À COMPLÉTER : ${promise}]`, sourceIds: [] }], addressedRequirementIds: [], missingItems: [promise] };
+    },
+  };
+  const result = await createWriterGraph({ modelClient }).invoke({
+    input: { section: { key: "methodology", title: "Méthodologie", maxWords: 200 }, requirements: [], evidence, findings: [] },
+  });
+  assert.deepEqual(result.draft.missingItems, []);
+  assert.deepEqual(result.violations, []);
+  assert.equal(result.attempt, 1);
 });
