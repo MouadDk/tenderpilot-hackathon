@@ -336,3 +336,22 @@ test("the grading grid is routed to no proposal section", () => {
   const grading = requirement("Une note technique inférieure à soixante-cinq points sur les quatre-vingt-cinq points techniques est éliminatoire.", { category: "technical" });
   assert.equal(assignRequirementsToSections([grading]).get("methodology").length, 0);
 });
+
+test("each paragraph keeps its own sources, aligned with the stored text", () => {
+  const record = buildSectionRecord({
+    section: SECTION_PLAN.find((item) => item.key === "references"),
+    order: 4,
+    proposalId: "00000000-0000-4000-8000-000000000001",
+    draft: draft([
+      { text: "Pour l'Office National des Aéroports, nous avons refondu le portail citoyen en 2023.", sourceIds: ["REF-03"] },
+      { text: "   ", sourceIds: ["CV-01"] },
+      { text: "Notre chef de projet C.Y. cumule 12 ans d'expérience.", sourceIds: ["CV-01", "CV-01", "UNKNOWN"] },
+      { text: "Nous nous engageons à respecter les délais.", sourceIds: [] },
+    ]),
+    violations: [],
+    evidence,
+    requirements: [],
+  });
+  assert.equal(record.content.split("\n\n").length, 3);
+  assert.deepEqual(record.paragraphSources.map((sources) => sources.map((source) => source.id)), [["REF-03"], ["CV-01"], []]);
+});

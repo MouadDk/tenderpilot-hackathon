@@ -25,6 +25,7 @@ function mapSection(row) {
     status: row.status,
     requirementIds: row.requirement_ids ?? [],
     evidenceSources: row.evidence_sources ?? [],
+    paragraphSources: row.paragraph_sources ?? [],
     missingItems: row.missing_items ?? [],
     warnings: row.warnings ?? [],
     lastEditedBy: row.last_edited_by,
@@ -104,8 +105,8 @@ export async function saveAgentSection(section, pool = getPool()) {
   const result = await pool.query(
     `INSERT INTO proposal_sections (
        id, proposal_id, section_key, title, position, content, status,
-       requirement_ids, evidence_sources, missing_items, warnings, last_edited_by
-     ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9::jsonb, $10::jsonb, $11::jsonb, 'agent')
+       requirement_ids, evidence_sources, missing_items, warnings, last_edited_by, paragraph_sources
+     ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9::jsonb, $10::jsonb, $11::jsonb, 'agent', $12::jsonb)
      ON CONFLICT (proposal_id, section_key) DO UPDATE SET
        title = EXCLUDED.title,
        position = EXCLUDED.position,
@@ -113,6 +114,7 @@ export async function saveAgentSection(section, pool = getPool()) {
        status = EXCLUDED.status,
        requirement_ids = EXCLUDED.requirement_ids,
        evidence_sources = EXCLUDED.evidence_sources,
+       paragraph_sources = EXCLUDED.paragraph_sources,
        missing_items = EXCLUDED.missing_items,
        warnings = EXCLUDED.warnings,
        last_edited_by = 'agent',
@@ -133,6 +135,7 @@ export async function saveAgentSection(section, pool = getPool()) {
       JSON.stringify(section.evidenceSources ?? []),
       JSON.stringify(section.missingItems ?? []),
       JSON.stringify(section.warnings ?? []),
+      JSON.stringify(section.paragraphSources ?? []),
     ],
   );
   if (result.rowCount) return { section: mapSection(result.rows[0]), protected: false };
@@ -168,7 +171,7 @@ export async function replaceSectionAfterRegeneration(sectionId, section, instru
     const updated = await client.query(
       `UPDATE proposal_sections SET
          content = $2, status = $3, requirement_ids = $4::jsonb, evidence_sources = $5::jsonb,
-         missing_items = $6::jsonb, warnings = $7::jsonb, last_edited_by = 'agent',
+         missing_items = $6::jsonb, warnings = $7::jsonb, paragraph_sources = $8::jsonb, last_edited_by = 'agent',
          version = version + 1, updated_at = NOW()
        WHERE id = $1 RETURNING *`,
       [
@@ -179,6 +182,7 @@ export async function replaceSectionAfterRegeneration(sectionId, section, instru
         JSON.stringify(section.evidenceSources ?? []),
         JSON.stringify(section.missingItems ?? []),
         JSON.stringify(section.warnings ?? []),
+        JSON.stringify(section.paragraphSources ?? []),
       ],
     );
     await client.query("COMMIT");
@@ -208,7 +212,7 @@ export async function saveHumanSectionEdit({ revisionId, sectionId, content, ins
     const updated = await client.query(
       `UPDATE proposal_sections SET
          content = $2, status = 'needs_review', last_edited_by = 'human',
-         missing_items = $3::jsonb, warnings = '[]'::jsonb,
+         missing_items = $3::jsonb, warnings = '[]'::jsonb, paragraph_sources = '[]'::jsonb,
          version = version + 1, updated_at = NOW()
        WHERE id = $1 RETURNING *`,
       [sectionId, content, JSON.stringify(missingItems)],

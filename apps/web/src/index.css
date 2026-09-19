@@ -946,3 +946,38 @@ mark.to-complete { background: rgba(251,191,36,0.2); color: #fde68a; padding: 0.
 .pipeline-done { border: 1px solid rgba(52,211,153,0.45); background: rgba(52,211,153,0.08); color: #a7f3d0; flex-direction: row; justify-content: space-between; align-items: center; flex-wrap: wrap; }
 .pipeline-question button, .pipeline-error button, .pipeline-done button { align-self: flex-start; padding: 0.5rem 0.9rem; border-radius: 7px; border: 1px solid var(--border-color); background: rgba(255,255,255,0.05); color: var(--text-primary); font: inherit; cursor: pointer; }
 .pipeline-question button.primary, .pipeline-error button.primary, .pipeline-done button.primary { background: var(--accent-gradient); border-color: transparent; font-weight: 600; }
+
+/* Per-paragraph traceability: every paragraph shows the sources it was written from. */
+.traced-paragraph + .traced-paragraph {
+  margin-top: 0.7rem;
+}
+.paragraph-sources {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem;
+  margin-top: 0.3rem;
+  font-size: 0.72rem;
+  color: var(--text-secondary);
+}
+.paragraph-source {
+  border: 1px solid rgba(52, 211, 153, 0.3);
+  border-radius: 999px;
+  padding: 0.1rem 0.5rem;
+  background: rgba(52, 211, 153, 0.08);
+  color: #a7f3d0;
+  font-size: 0.72rem;
+  cursor: pointer;
+}
+.paragraph-source.active,
+.paragraph-source:hover {
+  background: rgba(52, 211, 153, 0.22);
+}
+.paragraph-source-detail {
+  margin-top: 0.35rem;
+  border-left: 3px solid var(--success);
+  padding: 0.4rem 0.6rem;
+  background: rgba(52, 211, 153, 0.06);
+  font-size: 0.8rem;
+  line-height: 1.45;
+}

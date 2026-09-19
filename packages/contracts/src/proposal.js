@@ -17,6 +17,8 @@ export const ProposalSectionSchema = z
     status: z.enum(["generated", "needs_review", "approved", "rejected"]),
     requirementIds: z.array(EntityIdSchema).default([]),
     evidenceSources: z.array(InternalSourceSchema).default([]),
+    // Sources of each paragraph, in order; empty after a human rewrite.
+    paragraphSources: z.array(z.array(InternalSourceSchema)).default([]),
     missingItems: z.array(NonEmptyTextSchema).default([]),
     warnings: z.array(NonEmptyTextSchema).default([]),
     lastEditedBy: z.enum(["agent", "human"]),

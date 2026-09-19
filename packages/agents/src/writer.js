@@ -89,19 +89,26 @@ export function buildSectionRecord({ section, order, proposalId, draft, violatio
   const citedIds = [...new Set(draft.paragraphs.flatMap((paragraph) => paragraph.sourceIds))];
   const requirementIds = new Set(requirements.map((item) => item.id));
   const missingItems = [...new Set(draft.missingItems.map((item) => item.trim()).filter(Boolean))];
+  // Same filter as the content below, so paragraph n and its sources stay aligned.
+  const paragraphs = draft.paragraphs.filter((paragraph) => paragraph.text.trim());
+  const paragraphSources = paragraphs.map((paragraph) => [...new Set(paragraph.sourceIds)]
+    .map((id) => evidenceById.get(id))
+    .filter(Boolean)
+    .map(({ kind, id, label }) => ({ kind, id, label })));
   return ProposalSectionSchema.parse({
     id: randomUUID(),
     proposalId,
     sectionKey: section.key,
     title: section.title,
     order,
-    content: draft.paragraphs.map((paragraph) => paragraph.text.trim()).filter(Boolean).join("\n\n"),
+    content: paragraphs.map((paragraph) => paragraph.text.trim()).join("\n\n"),
     status: violations.length || missingItems.length ? "needs_review" : "generated",
     requirementIds: draft.addressedRequirementIds.filter((id) => requirementIds.has(id)),
     evidenceSources: citedIds
       .map((id) => evidenceById.get(id))
       .filter(Boolean)
       .map(({ kind, id, label }) => ({ kind, id, label })),
+    paragraphSources,
     missingItems,
     warnings: violations,
     lastEditedBy: "agent",

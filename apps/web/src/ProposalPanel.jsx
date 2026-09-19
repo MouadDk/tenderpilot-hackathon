@@ -18,17 +18,53 @@ async function requestJson(url, options = {}) {
   return result;
 }
 
-/** Renders section text and highlights every "[À COMPLÉTER : …]" marker. */
-function SectionText({ content }) {
-  return content.split(/\n{2,}/).map((paragraph, index) => (
-    <p key={index}>
-      {paragraph.split(/(\[À COMPLÉTER[^\]]*\])/i).map((part, partIndex) =>
-        /^\[À COMPLÉTER/i.test(part)
-          ? <mark className="to-complete" key={partIndex}>{part}</mark>
-          : <React.Fragment key={partIndex}>{part}</React.Fragment>,
-      )}
-    </p>
-  ));
+const SOURCE_ICONS = { reference_project: "📁", team_member: "👤", company_profile: "🏢", past_proposal: "📘", company_document: "📄" };
+
+function shortLabel(source, company) {
+  // A reference reads better by its client and year than by its (often repeated) subject.
+  const reference = source.kind === "reference_project" ? company?.references.find((item) => item.id === source.id) : null;
+  const label = reference ? `${reference.client} (${reference.startYear})` : source.label.split(/\s+Objet\s*:/i)[0];
+  return label.length > 48 ? `${label.slice(0, 45)}…` : label;
+}
+
+/**
+ * Renders section text, highlights every "[À COMPLÉTER : …]" marker, and shows under each
+ * paragraph the sources it was written from: one click opens the underlying company data.
+ */
+function SectionText({ content, paragraphSources = [], company = null }) {
+  const [open, setOpen] = useState(null);
+  return content.split(/\n{2,}/).map((paragraph, index) => {
+    const sources = paragraphSources[index] ?? [];
+    const opened = sources.find((source) => open === `${index}-${source.id}`);
+    return (
+      <div className="traced-paragraph" key={index}>
+        <p>
+          {paragraph.split(/(\[À COMPLÉTER[^\]]*\])/i).map((part, partIndex) =>
+            /^\[À COMPLÉTER/i.test(part)
+              ? <mark className="to-complete" key={partIndex}>{part}</mark>
+              : <React.Fragment key={partIndex}>{part}</React.Fragment>,
+          )}
+        </p>
+        {company && sources.length > 0 && (
+          <div className="paragraph-sources">
+            <span>Source{sources.length > 1 ? "s" : ""} :</span>
+            {sources.map((source) => (
+              <button
+                type="button"
+                key={source.id}
+                className={`paragraph-source ${open === `${index}-${source.id}` ? "active" : ""}`}
+                title={source.label}
+                onClick={() => setOpen(open === `${index}-${source.id}` ? null : `${index}-${source.id}`)}
+              >
+                {SOURCE_ICONS[source.kind] ?? "📄"} {shortLabel(source, company)}
+              </button>
+            ))}
+          </div>
+        )}
+        {opened && <div className="paragraph-source-detail">{describeSource(opened, company) || opened.label}</div>}
+      </div>
+    );
+  });
 }
 
 function describeSource(source, company) {
@@ -151,7 +187,7 @@ function SectionCard({ section, requirementsById, company, openFindings = 0, onO
           </div>
         </div>
       ) : (
-        <div className="section-content"><SectionText content={section.content} /></div>
+        <div className="section-content"><SectionText content={section.content} paragraphSources={section.paragraphSources} company={company} /></div>
       )}
 
       {section.requirementIds.length > 0 && (
