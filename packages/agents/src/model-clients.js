@@ -11,6 +11,7 @@ import { buildExtractorUserPrompt, EXTRACTOR_PROMPT_VERSION, EXTRACTOR_SYSTEM_PR
 import { buildQualifierPrompt, QUALIFIER_PROMPT_VERSION, QUALIFIER_SYSTEM_PROMPT } from "./qualifier-prompt.js";
 import { buildWriterUserPrompt, WRITER_SYSTEM_PROMPT } from "./writer-prompt.js";
 import { buildComplianceUserPrompt, COMPLIANCE_SYSTEM_PROMPT } from "./compliance-prompt.js";
+import { buildConsistencyUserPrompt, CONSISTENCY_PROMPT_VERSION, CONSISTENCY_SYSTEM_PROMPT } from "./consistency-prompt.js";
 
 const ExtractedRequirementSchema = z.object({
   statement: z.string(),
@@ -179,6 +180,42 @@ export function createQualifierModelClient({ config = getAiConfig().reasoning, c
         if (!message?.parsed) throw new Error("Qualifier returned no structured output");
         return QualifierOutputSchema.parse(message.parsed);
       });
+    },
+  };
+}
+
+const ConsistencyOutputSchema = z.object({
+  contradictions: z.array(z.object({
+    requirementIds: z.array(z.string()),
+    subject: z.string(),
+    explanation: z.string(),
+    question: z.string(),
+    confidence: z.number().min(0).max(1),
+  })),
+});
+
+/** Proposes contradictions between extracted requirements; the code validates each one. */
+export function createConsistencyModelClient({ config = getAiConfig().reasoning, cache = null } = {}) {
+  const client = new OpenAI({ apiKey: config.apiKey, baseURL: config.baseUrl, timeout: 120_000, maxRetries: 1 });
+  return {
+    model: config.model,
+    async findContradictions({ requirements }) {
+      const messages = [
+        { role: "system", content: CONSISTENCY_SYSTEM_PROMPT },
+        { role: "user", content: buildConsistencyUserPrompt(requirements) },
+      ];
+      const output = await cachedLlmCall(cache, ["consistency", CONSISTENCY_PROMPT_VERSION, config.model, messages], async () => {
+        const completion = await client.chat.completions.parse({
+          model: config.model,
+          messages,
+          response_format: zodResponseFormat(ConsistencyOutputSchema, "cps_contradictions"),
+        });
+        const message = completion.choices[0]?.message;
+        if (message?.refusal) throw new Error(`Consistency check refused the request: ${message.refusal}`);
+        if (!message?.parsed) throw new Error("Consistency check returned no structured output");
+        return ConsistencyOutputSchema.parse(message.parsed);
+      });
+      return output.contradictions;
     },
   };
 }

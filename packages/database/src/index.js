@@ -8,3 +8,4 @@ export * from "./repositories/qualifications.js";
 export * from "./repositories/proposals.js";
 export * from "./repositories/compliance.js";
 export * from "./repositories/pipelines.js";
+export * from "./repositories/insights.js";
