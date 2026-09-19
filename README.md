@@ -19,25 +19,84 @@ TenderPilot livre un dossier à 80 % dont l'humain ne fait plus que l'arbitrage 
 
 ---
 
-## Démarrage
+## Démarrage avec Docker
 
-Prérequis : Git et Docker Desktop (Docker Compose v2.24 ou plus récent).
+**Prérequis :** Git, et Docker Desktop démarré (Docker Compose v2.24 ou plus récent).
+Rien d'autre à installer : ni Node, ni PostgreSQL, ni Python.
+
+### 1. Récupérer le dépôt
 
 ```bash
-git clone <ce dépôt> tenderpilot && cd tenderpilot
-cp .env.example .env        # PowerShell : Copy-Item .env.example .env
+git clone <ce dépôt> tenderpilot
+```
+
+```bash
+cd tenderpilot
+```
+
+### 2. Créer le fichier `.env`
+
+```bash
+cp .env.example .env
+```
+
+Sous PowerShell : `Copy-Item .env.example .env`
+
+Renseigner ensuite les deux blocs fournis par Numeos :
+
+| Variable | Sert à |
+| --- | --- |
+| `LLM_URL`, `LLM_API_KEY` | GPT-5.5 (raisonnement) et les embeddings, via l'endpoint compatible OpenAI |
+| `AZURE_OPENAI_API_KEY`, `AZURE_OPENAI_ENDPOINT` | GPT-4.1 (extraction et rédaction) |
+
+**Aucune clé n'est versionnée** : `.env` est ignoré par Git, et `.env.example` ne contient que des champs vides. Sans `.env`, l'application démarre quand même : un bandeau rouge nomme les variables manquantes et toute analyse lancée explique laquelle manque, au lieu d'échouer en silence.
+
+### 3. Démarrer
+
+```bash
 docker compose up --build
 ```
 
-Ouvrir **http://localhost:5173**.
+Sept services démarrent dans l'ordre : `postgres`, `redis`, `ocr`, `api`, `worker`, `setup` (import et indexation du profil entreprise, une seule fois) et `web`.
 
-- **Clés d'IA :** renseigner dans `.env` les deux blocs fournis par Numeos (`LLM_URL`, `LLM_API_KEY` pour GPT-5.5 et les embeddings ; `AZURE_OPENAI_*` pour GPT-4.1). Sans `.env`, tout démarre quand même : un bandeau rouge nomme les variables vides, et une analyse lancée explique laquelle manque. **Aucune clé n'est versionnée** ; `.env` est ignoré par Git.
-- **Données de l'entreprise :** rien à copier. La partie entreprise du jeu de données (fictive : profil, 24 références, 14 CV, 4 attestations, 2 mémoires déjà rendus) est versionnée dans `data/organizer/dataset/` et importée automatiquement par le service `setup`, puis indexée pour la recherche sémantique.
-- **Premier démarrage :** plusieurs minutes (construction des images et téléchargement des modèles PaddleOCR). Les démarrages suivants sont immédiats : les embeddings déjà calculés sont réutilisés.
-- **Un seul port publié** (5173) : un PostgreSQL ou un Redis déjà présent sur la machine ne crée aucun conflit.
-- Arrêt : `docker compose down`. État des services : `docker compose ps`.
+**Le premier démarrage prend plusieurs minutes** : construction des images et téléchargement des modèles PaddleOCR. Les suivants sont immédiats — les embeddings déjà calculés sont réutilisés.
 
-Déposer ensuite un avis (par exemple un PDF de `avis/` du jeu de données) avec **« Déposer un avis (PDF) »** : l'analyse démarre seule.
+### 4. Ouvrir l'application
+
+**http://localhost:5173**
+
+Le port 5173 est le **seul port publié** : un PostgreSQL ou un Redis déjà présent sur la machine ne crée aucun conflit. S'il est occupé, changer `WEB_PORT` dans `.env`.
+
+### 5. Vérifier que tout tourne
+
+```bash
+docker compose ps
+```
+
+```bash
+curl http://localhost:5173/api/health
+```
+
+La réponse attendue : `{"status":"ok","services":{"api":"ok","postgres":"ok","redis":"ok","ocr":"ok"},"ai":{"status":"ok","missing":[]}}`.
+Le pied de la barre latérale affiche le même état en continu (« Tous les services répondent »), et passe à l'orange ou au rouge si un service tombe ou si une clé manque.
+
+### 6. Analyser un avis
+
+**« Déposer un avis (PDF) »**, ou glisser le PDF sur la page d'accueil. Prendre par exemple un fichier de `avis/` du jeu de données. L'analyse démarre seule : les cinq agents travaillent sous vos yeux, puis la décision s'affiche.
+
+### Commandes utiles
+
+| Besoin | Commande |
+| --- | --- |
+| Arrêter | `docker compose down` |
+| Arrêter **et effacer les données** (repartir de zéro) | `docker compose down -v` |
+| Suivre les journaux | `docker compose logs -f api worker` |
+| Reconstruire un seul service | `docker compose up -d --build web` |
+| État des conteneurs | `docker compose ps` |
+
+### Le jeu de données
+
+Rien à copier pour la partie entreprise : le profil fictif (24 références, 14 CV, 4 attestations, 2 mémoires déjà rendus) est versionné dans `data/organizer/dataset/` et importé automatiquement par le service `setup`, puis indexé pour la recherche sémantique. Les avis d'appel d'offres, eux, ne sont pas versionnés : déposez ceux de votre choix depuis l'interface.
 
 ---
 
@@ -47,7 +106,9 @@ Un sélecteur en haut à droite bascule entre les deux (`?mode=user` ou `?mode=d
 
 | Vue utilisateur (par défaut) | Mode développeur |
 | --- | --- |
-| Pour le dirigeant ou le commercial. Les agents travaillent sous ses yeux (une carte par agent : ce qu'il fait, son résultat, son garde-fou), puis : décision, points bloquants, actions avant dépôt, points à vérifier, contradictions du dossier, marchés similaires, exigences, mémoire. | Pour inspecter chaque étape : texte OCR page par page avec les lignes surlignées, citations, runs de chaque agent (modèle, version du prompt, tentatives), détail des preuves de la qualification, relance agent par agent. |
+| Pour le dirigeant ou le commercial. La décision Go / No-Go est affichée en grand, dans sa couleur, au-dessus de tous les onglets. Les agents travaillent sous ses yeux : une carte par agent avec son état, ses résultats mesurés et son garde-fou, et un **journal d'exécution** par agent (modèle réel, version du prompt, durée, compteurs du run). Puis : points bloquants en premier, actions avant dépôt, points à vérifier, contradictions du dossier, marchés similaires, exigences, mémoire. | Pour inspecter chaque étape : barre d'état des services, texte page par page avec les lignes surlignées, citations, runs de chaque agent (modèle, version du prompt, tentatives), détail des preuves de la qualification, console RAG, relance agent par agent. |
+
+**Aucun chiffre affiché n'est écrit en dur.** Chaque compteur des cartes d'agents et des journaux d'exécution est lu dans le run enregistré en base : si un agent n'a pas tourné, la carte ne montre pas de résultat, elle le dit.
 
 ---
 
@@ -89,7 +150,7 @@ Conformément aux consignes Numeos : **GPT-4.1** pour le volume (extraction, ré
 
 ## Traçabilité et garde-fous
 
-- **Chaque exigence** garde sa page et sa citation exacte ; un clic ouvre le PDF à la page, sur le passage.
+- **Chaque exigence** garde sa page et sa citation exacte ; un clic ouvre la page source avec le passage **surligné en jaune**, quelle que soit la nature de la page : encadré sur le scan quand elle a été lue par OCR (un polygone par ligne), surligné dans le texte extrait quand elle a une couche texte. Le PDF d'origine reste affiché à côté.
 - **Chaque paragraphe du mémoire** porte ses sources (référence client et année, CV, mémoire passé) ; un clic affiche la donnée utilisée.
 - **Le modèle propose, le code décide :** dates, montants, comptages, certifications et décision Go / No-Go sont calculés en code.
 - **Niveau de confiance affiché :** les exigences lues avec une confiance faible sont marquées « à vérifier » et laissées à l'humain.
@@ -119,7 +180,7 @@ Les règles ambiguës ont été tranchées avec les organisateurs (Discord, 19 s
 | CPS de 80 pages avec une certification éliminatoire page 47 et 3 pages scannées illisibles | 290 exigences, 0 citation invalide ; la page 47 remonte en tête des blockers et bascule en No-Go ; les 3 pages sont signalées comme non lues |
 | Délai jusqu'à la décision (avis de 7 pages) | 37 à 57 secondes |
 | Contradictions internes du CPS | 0 fausse alerte sur les 10 avis et le CPS de 80 pages ; 5 sur 5 trouvées sur un avis où 5 contradictions ont été plantées |
-| Tests automatisés | 170 tests (`pnpm test`) |
+| Tests automatisés | 174 tests (`pnpm test`) |
 
 ### Scénarios du cahier des charges
 
@@ -129,6 +190,17 @@ Les règles ambiguës ont été tranchées avec les organisateurs (Discord, 19 s
 | Trois pages scannées de mauvaise qualité | Le reste est traité, les pages non lues sont listées, aucune exigence inventée |
 | Référence absente dans un secteur | Le Writer n'invente pas : la section est marquée « à compléter » |
 | Correction humaine | Conservée, protégée, et réutilisée par le Writer dans les sections suivantes |
+
+### Démonstration en direct
+
+Le profil entreprise n'est pas figé : il se corrige depuis l'interface, et la décision suit.
+
+1. **AO-2026-002** est **No-Go** : le dossier exige la certification ISO 22301, que l'entreprise ne détient pas. Le point bloquant est en tête, avec sa page source.
+2. Ouvrir **Profil entreprise**, ajouter `ISO 22301:2019` aux certifications détenues (bouton « ＋ Ajouter »). Le bandeau confirme l'enregistrement et rappelle de relancer l'analyse.
+3. Revenir sur AO-2026-002, **« Relancer l'analyse »** : la décision bascule en **Go**, sans point bloquant.
+4. Retirer la certification (le « × » du chip) pour revenir au jeu de données d'origine et retrouver la répartition 6 / 4.
+
+La même manipulation fonctionne avec un CV : ajouter un chef de projet de 13 ans fait basculer **AO-2026-007** en Go.
 
 ---
 
@@ -179,7 +251,7 @@ pnpm install
 pnpm infra:up          # postgres, redis et ocr, ports publiés via docker-compose.dev.yml
 pnpm db:seed && pnpm rag:index
 pnpm dev:api           # puis, dans deux autres terminaux : pnpm dev:worker, pnpm dev:web
-pnpm test              # 170 tests
+pnpm test              # 174 tests
 ```
 
 ---
@@ -191,6 +263,8 @@ pnpm test              # 170 tests
 - Un seul profil d'entreprise ; l'authentification et le multi-utilisateur sont hors périmètre.
 - Export DOCX (le cahier accepte DOCX ou PDF).
 - Un scan très dégradé est signalé comme illisible plutôt que lu approximativement.
+- Les quatre attestations administratives se corrigent (dates) mais ne s'ajoutent ni ne se suppriment depuis l'interface ; références, CV, certifications, secteurs et mémoires passés, eux, s'ajoutent, se modifient et se suppriment.
+- Un avis déposé ne se supprime pas depuis l'interface : le filtre de la barre latérale sert à retrouver un dossier dans une longue liste.
 
 ---
 
