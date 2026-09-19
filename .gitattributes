@@ -1,0 +1,6 @@
+# Binary files are never converted between LF and CRLF: a PDF with rewritten line
+# endings is corrupted (its internal byte offsets no longer match).
+*.pdf binary
+*.docx binary
+*.png binary
+*.jpg binary
