@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { CompliancePanel } from "./CompliancePanel.jsx";
 
 const STATUS_LABELS = {
   generated: "Généré",
@@ -49,7 +50,7 @@ function describeSource(source, company) {
   return document ? `${document.title} (${document.fileName})` : null;
 }
 
-function SectionCard({ section, requirementsById, company, onOpenPage, onChanged }) {
+function SectionCard({ section, requirementsById, company, openFindings = 0, onOpenPage, onChanged }) {
   const [mode, setMode] = useState("view");
   const [draft, setDraft] = useState(section.content);
   const [note, setNote] = useState("");
@@ -98,6 +99,7 @@ function SectionCard({ section, requirementsById, company, onOpenPage, onChanged
         <span className={`section-status section-status-${section.status}`}>{STATUS_LABELS[section.status]}</span>
         {section.lastEditedBy === "human" && <span className="human-badge">Modifié par un humain</span>}
         {regenerating && <span className="human-badge">Régénération en cours…</span>}
+        {openFindings > 0 && <span className="section-findings">{openFindings} point(s) de conformité</span>}
         <span className="section-version">v{section.version}</span>
       </header>
 
@@ -202,13 +204,19 @@ function SectionCard({ section, requirementsById, company, onOpenPage, onChanged
 
 export function ProposalPanel({ tenderId, decision, requirements, onOpenPage }) {
   const [data, setData] = useState(null);
+  const [compliance, setCompliance] = useState(null);
   const [company, setCompany] = useState({ profile: null, documents: [], references: [], team: [] });
   const [error, setError] = useState("");
   const [starting, setStarting] = useState(false);
 
   const load = useCallback(async () => {
     try {
-      setData(await requestJson(`/api/tenders/${tenderId}/proposal`));
+      const [proposal, review] = await Promise.all([
+        requestJson(`/api/tenders/${tenderId}/proposal`),
+        requestJson(`/api/tenders/${tenderId}/compliance`),
+      ]);
+      setData(proposal);
+      setCompliance(review);
     } catch (loadError) {
       setError(loadError.message);
     }
@@ -220,6 +228,7 @@ export function ProposalPanel({ tenderId, decision, requirements, onOpenPage }) 
   }, [load]);
 
   const busy = ["queued", "running"].includes(data?.queueStatus)
+    || ["queued", "running"].includes(compliance?.queueStatus)
     || data?.sections?.some((item) => ["queued", "running"].includes(item.queueStatus));
   useEffect(() => {
     if (!busy) return undefined;
@@ -287,6 +296,17 @@ export function ProposalPanel({ tenderId, decision, requirements, onOpenPage }) 
       {error && <p className="error-message">{error}</p>}
       {run?.status === "failed" && <p className="error-message">La rédaction a échoué : {run.errorMessage}</p>}
 
+      {sections.length > 0 && (
+        <CompliancePanel
+          tenderId={tenderId}
+          compliance={compliance}
+          sections={sections}
+          requirementsById={requirementsById}
+          onOpenPage={onOpenPage}
+          onChanged={load}
+        />
+      )}
+
       {busy && sections.length === 0 ? (
         <div className="empty large">Le Writer rédige les sections à partir des preuves de l'entreprise…</div>
       ) : sections.length === 0 ? (
@@ -299,6 +319,7 @@ export function ProposalPanel({ tenderId, decision, requirements, onOpenPage }) 
               section={section}
               requirementsById={requirementsById}
               company={company}
+              openFindings={(compliance?.findings ?? []).filter((item) => item.proposalSectionId === section.id && item.status === "open" && ["blocker", "error"].includes(item.severity)).length}
               onOpenPage={onOpenPage}
               onChanged={load}
             />

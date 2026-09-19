@@ -4,8 +4,10 @@ import {
   findLatestWriterRun,
   findProposalByTender,
   findProposalSection,
+  findLatestComplianceRun,
   findTenderById,
   getCompanyProfile,
+  listComplianceFindings,
   listHumanRevisions,
   listProposalSections,
   saveHumanSectionEdit,
@@ -13,32 +15,9 @@ import {
 } from "@tenderpilot/database";
 import { buildProposalExportModel, renderProposalDocx } from "./proposal-docx.js";
 import { effectiveRun, placeholdersIn } from "./run-state.js";
+import { enqueueOnce, httpError, jobState } from "./queue-jobs.js";
+import { evaluateApprovalGate } from "./compliance-gate.js";
 
-function httpError(statusCode, message) {
-  return Object.assign(new Error(message), { statusCode });
-}
-
-async function jobState(queue, jobId) {
-  const job = await queue.getJob(jobId);
-  if (!job) return null;
-  const state = await job.getState();
-  if (["waiting", "delayed", "prioritized"].includes(state)) return "queued";
-  if (state === "active") return "running";
-  return null;
-}
-
-async function enqueueOnce(queue, name, data, jobId) {
-  const existing = await queue.getJob(jobId);
-  if (existing) {
-    const state = await existing.getState();
-    if (["active", "waiting", "delayed", "prioritized"].includes(state)) {
-      return { jobId, status: state === "active" ? "running" : "queued", alreadyQueued: true };
-    }
-    await existing.remove();
-  }
-  await queue.add(name, data, { jobId, attempts: 2, backoff: { type: "exponential", delay: 3000 } });
-  return { jobId, status: "queued", alreadyQueued: false };
-}
 
 export function createProposalService({ pool, queue }) {
   async function requireSection(sectionId) {
@@ -119,9 +98,16 @@ export function createProposalService({ pool, queue }) {
       ]);
       if (!tender) throw httpError(404, "Tender not found");
       if (!proposal) throw httpError(404, "No proposal has been written for this tender");
-      const sections = await listProposalSections(proposal.id, pool);
+      const [sections, findings, run] = await Promise.all([
+        listProposalSections(proposal.id, pool),
+        listComplianceFindings(proposal.id, pool),
+        findLatestComplianceRun(tenderId, pool),
+      ]);
       if (!sections.length) throw httpError(409, "The proposal has no sections yet");
+      const gate = evaluateApprovalGate({ sections, findings, run });
       const model = buildProposalExportModel({
+        final: proposal.status === "approved" && gate.canApprove,
+        openBlocking: gate.openBlocking,
         proposal,
         sections,
         companyName: profile?.legalName ?? "Entreprise",

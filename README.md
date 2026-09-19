@@ -81,6 +81,7 @@ docs/
 - 🔎 **[Workflow AI Phase B1](docs/AI_PHASE_B1_RAG_WORKFLOW.md)** : Transformation des données entreprise en preuves recherchables avec embeddings, pgvector, cache et provenance.
 - ✅ **[Workflow AI Phase B2](docs/AI_PHASE_B2_QUALIFIER_WORKFLOW.md)** : Qualification hybride, règles déterministes, preuves GPT-5.5 et décision Go / No-Go testable.
 - ✍️ **[Workflow AI Phase C](docs/AI_PHASE_C_WRITER_WORKFLOW.md)** : Rédaction du mémoire technique section par section, validateur anti-invention, revue humaine et export DOCX.
+- 🛡️ **[Workflow AI Phase D](docs/AI_PHASE_D_COMPLIANCE_WORKFLOW.md)** : Revue de conformité, boucle de correction Writer–Compliance et validation finale refusée tant qu'un point bloquant reste ouvert.
 - 🌿 **[Conventions Git](docs/GIT_WORKFLOW.md)** : Stratégie de branches, préfixes de commit et versionnage.
 
 ## Getting started
@@ -204,5 +205,5 @@ The hackathon dataset and cahier des charges are intentionally excluded from Git
 - [x] Hybrid Qualifier and explained go/no-go with deterministic blocker detection (Milestone 2, Phase B2)
 - [x] Proposal generation and human review workflow (Milestone 3)
 - [x] DOCX export of the reviewed proposal (Milestone 3)
-- [ ] Compliance agent and Writer–Compliance revision loop (Milestone 3)
+- [x] Compliance agent, Writer–Compliance revision loop, and final validation gate (Milestone 3)
 - [x] Docker-based end-to-end production demo: `docker compose up --build` (Milestone 4)

@@ -33,8 +33,9 @@ test("the export model keeps proposal text and hides internal identifiers", () =
   assert.doesNotMatch(serialized, /CV-01|req-1|needs_review|confidence|similarity/);
 });
 
-test("a fully approved proposal has no draft notice", () => {
+test("only a validated proposal is exported without the draft notice", () => {
   const model = buildProposalExportModel({
+    final: true,
     proposal: { title: "Mémoire" },
     sections: sections.map((item) => ({ ...item, status: "approved", missingItems: [] })),
     companyName: "Atlas",

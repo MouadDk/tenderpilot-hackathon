@@ -7,11 +7,14 @@ import {
   completeExtractionRun,
   completeLlmRun,
   completeQualificationRun,
+  completeComplianceRun,
   completeWriterRun,
   createExtractionRun,
   createLlmRun,
   createQualificationRun,
+  createComplianceRun,
   createWriterRun,
+  findProposalByTender,
   findTenderById,
   getPool,
   listTenderPages,
@@ -30,6 +33,8 @@ import {
   WRITER_PROMPT_VERSION,
   generateProposal,
   regenerateSection,
+  COMPLIANCE_PROMPT_VERSION,
+  runCompliance,
 } from "@tenderpilot/agents";
 import {
   DOCUMENT_PROCESSOR_VERSION,
@@ -41,6 +46,7 @@ export const EXTRACTION_QUEUE = "tender-extraction";
 export const ANALYSIS_QUEUE = "tender-analysis";
 export const QUALIFICATION_QUEUE = "tender-qualification";
 export const WRITER_QUEUE = "proposal-writer";
+export const COMPLIANCE_QUEUE = "proposal-compliance";
 
 export function startWorker() {
   const redisUrl = process.env.REDIS_URL || "redis://localhost:6379";
@@ -292,13 +298,52 @@ export function startWorker() {
     console.error(`Writer job ${job?.id ?? "unknown"} failed`, error.message);
   });
 
+  const complianceWorker = new Worker(
+    COMPLIANCE_QUEUE,
+    async (job) => {
+      const { tenderId } = job.data;
+      const proposal = await findProposalByTender(tenderId, pool);
+      const runId = randomUUID();
+      await createComplianceRun({
+        id: runId,
+        tenderId,
+        proposalId: proposal?.id,
+        model: process.env.LLM_MODEL || "unconfigured",
+        promptVersion: COMPLIANCE_PROMPT_VERSION,
+      }, pool);
+      try {
+        const result = await runCompliance({ tenderId, pool });
+        await completeComplianceRun(runId, {
+          status: result.openBlocking ? "needs_review" : "completed",
+          rounds: result.rounds,
+          sectionsRepaired: result.sectionsRepaired,
+          openBlocking: result.openBlocking,
+          warnings: result.warnings,
+        }, pool);
+        return { tenderId, rounds: result.rounds, sectionsRepaired: result.sectionsRepaired, openBlocking: result.openBlocking };
+      } catch (error) {
+        await completeComplianceRun(runId, { status: "failed", errorMessage: error.message }, pool);
+        throw error;
+      }
+    },
+    { connection, concurrency: 1 },
+  );
+
+  complianceWorker.on("completed", (job, result) => {
+    console.log(`Compliance job ${job.id} completed`, result);
+  });
+  complianceWorker.on("failed", (job, error) => {
+    console.error(`Compliance job ${job?.id ?? "unknown"} failed`, error.message);
+  });
+
   return {
     worker,
     analysisWorker,
     qualificationWorker,
     writerWorker,
+    complianceWorker,
     async close() {
-      await Promise.all([worker.close(), analysisWorker.close(), qualificationWorker.close(), writerWorker.close()]);
+      await Promise.all([worker.close(), analysisWorker.close(), qualificationWorker.close(), writerWorker.close(), complianceWorker.close()]);
       connection.disconnect();
     },
   };

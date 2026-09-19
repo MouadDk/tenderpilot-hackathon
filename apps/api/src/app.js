@@ -8,6 +8,7 @@ import analysisRoutes from "./routes/analysis.js";
 import knowledgeRoutes from "./routes/knowledge.js";
 import qualificationRoutes from "./routes/qualification.js";
 import proposalRoutes from "./routes/proposals.js";
+import complianceRoutes from "./routes/compliance.js";
 
 /**
  * Builds and configures the Fastify application instance.
@@ -23,6 +24,7 @@ export function buildApp(options = {}) {
     knowledgeService = null,
     qualificationService = null,
     proposalService = null,
+    complianceService = null,
     ...serverOptions
   } = options;
   const app = Fastify({
@@ -47,6 +49,7 @@ export function buildApp(options = {}) {
   if (knowledgeService) app.register(knowledgeRoutes, { service: knowledgeService });
   if (qualificationService) app.register(qualificationRoutes, { service: qualificationService });
   if (proposalService) app.register(proposalRoutes, { service: proposalService });
+  if (complianceService) app.register(complianceRoutes, { service: complianceService });
 
   return app;
 }

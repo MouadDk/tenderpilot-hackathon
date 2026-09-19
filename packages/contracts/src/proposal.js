@@ -59,6 +59,11 @@ export const ComplianceFindingSchema = z
     code: z.string().trim().min(1).regex(/^[A-Z0-9_]+$/),
     message: NonEmptyTextSchema,
     status: z.enum(["open", "resolved", "accepted_risk"]),
+    origin: z.enum(["rule", "model"]).default("rule"),
+    repairable: z.boolean().default(false),
+    fingerprint: z.string().trim().min(1).optional(),
+    quote: z.string().optional(),
+    resolutionNote: z.string().optional(),
     createdAt: IsoDateTimeSchema,
   })
   .strict();

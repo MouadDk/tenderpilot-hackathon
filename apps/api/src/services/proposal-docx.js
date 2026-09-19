@@ -16,7 +16,7 @@ const PLACEHOLDER = /(\[À COMPLÉTER[^\]]*\])/i;
  * database identifiers, scores, or validator internals. Kept separate from rendering
  * so it can be tested without opening a .docx file.
  */
-export function buildProposalExportModel({ proposal, sections, companyName, tenderLabel, generatedAt = new Date() }) {
+export function buildProposalExportModel({ proposal, sections, companyName, tenderLabel, final = false, openBlocking = 0, generatedAt = new Date() }) {
   const ordered = [...sections].sort((left, right) => left.order - right.order);
   const unapproved = ordered.filter((section) => section.status !== "approved").length;
   const toComplete = ordered.reduce((total, section) => total + section.missingItems.length, 0);
@@ -25,9 +25,9 @@ export function buildProposalExportModel({ proposal, sections, companyName, tend
     companyName,
     tenderLabel,
     date: generatedAt.toLocaleDateString("fr-FR", { day: "2-digit", month: "long", year: "numeric" }),
-    draftNotice: unapproved || toComplete
-      ? `Document de travail : ${unapproved} section(s) non validée(s), ${toComplete} point(s) à compléter.`
-      : null,
+    draftNotice: final
+      ? null
+      : `Document de travail : ${unapproved} section(s) non validée(s), ${toComplete} point(s) à compléter, ${openBlocking} point(s) de conformité bloquant(s). Le mémoire n'a pas encore été validé.`,
     sections: ordered.map((section, index) => ({
       heading: `${index + 1}. ${section.title}`,
       paragraphs: section.content.split(/\n{2,}/).map((paragraph) => paragraph.trim()).filter(Boolean),

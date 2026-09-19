@@ -6,3 +6,4 @@ export * from "./repositories/analysis.js";
 export * from "./repositories/knowledge.js";
 export * from "./repositories/qualifications.js";
 export * from "./repositories/proposals.js";
+export * from "./repositories/compliance.js";

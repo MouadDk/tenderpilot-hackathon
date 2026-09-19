@@ -9,6 +9,7 @@ import { getAiConfig } from "./config.js";
 import { buildExtractorUserPrompt, EXTRACTOR_SYSTEM_PROMPT } from "./extractor-prompt.js";
 import { buildQualifierPrompt, QUALIFIER_SYSTEM_PROMPT } from "./qualifier-prompt.js";
 import { buildWriterUserPrompt, WRITER_SYSTEM_PROMPT } from "./writer-prompt.js";
+import { buildComplianceUserPrompt, COMPLIANCE_SYSTEM_PROMPT } from "./compliance-prompt.js";
 
 const ExtractedRequirementSchema = z.object({
   statement: z.string(),
@@ -99,6 +100,36 @@ export function createWriterModelClient({ config = getAiConfig().extractor } = {
       if (message?.refusal) throw new Error(`Writer refused the request: ${message.refusal}`);
       if (!message?.parsed) throw new Error("Writer returned no structured output");
       return WriterOutputSchema.parse(message.parsed);
+    },
+  };
+}
+
+export const ComplianceReviewOutputSchema = z.object({
+  findings: z.array(z.object({
+    code: z.enum(["CONTRADICTION_WITH_TENDER", "UNSUPPORTED_CLAIM", "EVASIVE_ANSWER"]),
+    requirementId: z.string().nullable(),
+    quote: z.string(),
+    message: z.string(),
+  })),
+});
+
+export function createComplianceModelClient({ config = getAiConfig().reasoning } = {}) {
+  const client = new OpenAI({ apiKey: config.apiKey, baseURL: config.baseUrl, timeout: 90_000, maxRetries: 1 });
+  return {
+    model: config.model,
+    async review(input) {
+      const completion = await client.chat.completions.parse({
+        model: config.model,
+        messages: [
+          { role: "system", content: COMPLIANCE_SYSTEM_PROMPT },
+          { role: "user", content: buildComplianceUserPrompt(input) },
+        ],
+        response_format: zodResponseFormat(ComplianceReviewOutputSchema, "compliance_review"),
+      });
+      const message = completion.choices[0]?.message;
+      if (message?.refusal) throw new Error(`Compliance refused the request: ${message.refusal}`);
+      if (!message?.parsed) throw new Error("Compliance returned no structured output");
+      return ComplianceReviewOutputSchema.parse(message.parsed);
     },
   };
 }
