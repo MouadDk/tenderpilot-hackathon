@@ -12,6 +12,7 @@ import {
   setSectionStatus,
 } from "@tenderpilot/database";
 import { buildProposalExportModel, renderProposalDocx } from "./proposal-docx.js";
+import { effectiveRun, placeholdersIn } from "./run-state.js";
 
 function httpError(statusCode, message) {
   return Object.assign(new Error(message), { statusCode });
@@ -67,7 +68,8 @@ export function createProposalService({ pool, queue }) {
         findLatestWriterRun(tenderId, pool),
         jobState(queue, `write-proposal-${tenderId}`),
       ]);
-      if (!proposal) return { tenderId, queueStatus, run, proposal: null, sections: [], revisions: [] };
+      const currentRun = effectiveRun(run, queueStatus);
+      if (!proposal) return { tenderId, queueStatus, run: currentRun, proposal: null, sections: [], revisions: [] };
       const [sections, revisions] = await Promise.all([
         listProposalSections(proposal.id, pool),
         listHumanRevisions(proposal.id, pool),
@@ -76,7 +78,7 @@ export function createProposalService({ pool, queue }) {
       return {
         tenderId,
         queueStatus,
-        run,
+        run: currentRun,
         proposal,
         sections: sections.map((item, index) => ({ ...item, queueStatus: sectionStates[index] })),
         revisions,
@@ -85,7 +87,15 @@ export function createProposalService({ pool, queue }) {
 
     async editSection(sectionId, { content, instruction }) {
       await requireSection(sectionId);
-      return saveHumanSectionEdit({ revisionId: randomUUID(), sectionId, content, instruction }, pool);
+      // The human text is now authoritative: remaining markers become the to-complete list
+      // and the validator warnings, which described the agent draft, no longer apply.
+      return saveHumanSectionEdit({
+        revisionId: randomUUID(),
+        sectionId,
+        content,
+        instruction,
+        missingItems: placeholdersIn(content),
+      }, pool);
     },
 
     async approveSection(sectionId) {

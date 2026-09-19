@@ -86,6 +86,12 @@ test("requirements are routed to the matching proposal section", () => {
   assert.equal(sections.get("references").length, 1);
   assert.equal(sections.get("planning").length, 1);
   assert.equal(sections.get("means").length, 1);
+  const commitments = assignRequirementsToSections([
+    requirement("Le délai de paiement est de soixante jours à compter de la réception de la facture.", { category: "schedule" }),
+    requirement("Le titulaire doit fournir les livrables suivants : procès-verbal de recette et rapport.", { category: "technical" }),
+  ]);
+  assert.equal(commitments.get("understanding").length, 1);
+  assert.equal(commitments.get("planning").length, 1);
   const routed = [...sections.values()].flat().map((item) => item.statement);
   assert.ok(!routed.some((statement) => /attestation fiscale|Chiffre d'affaires/.test(statement)));
 });

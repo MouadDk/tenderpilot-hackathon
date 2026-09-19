@@ -72,6 +72,10 @@ export function sectionForRequirement(requirement) {
   const text = normalizeText(requirement.statement);
   const nature = classifyRequirementNature(requirement);
   if (/moyens materiels|materiels et logiciels|moyens techniques/.test(text)) return "means";
+  // Payment, guarantee and penalty clauses are contract terms to accept, not planning content.
+  if (/(paiement|retenue de garantie|acompte|facture|penalite|cautionnement definitif)/.test(text)) return "understanding";
+  // Deliverables are execution commitments the proposal must plan, even if listed with the dossier.
+  if (/livrable/.test(text) && !/dossier (technique|administratif|financier) comprend/.test(text)) return "planning";
   if (nature === "submission_document") return null;
   if (SKIPPED_ELIGIBILITY.test(text)) return null;
   // Team first: a composition such as "1 ingénieur qualité" must not fall into Quality.

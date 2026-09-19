@@ -1,0 +1,20 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { effectiveRun, INTERRUPTED_RUN_MESSAGE, placeholdersIn } from "../src/services/run-state.js";
+
+test("a running run without an active or queued job is reported as interrupted", () => {
+  const run = { id: "r", status: "running" };
+  assert.deepEqual(effectiveRun(run, null), { id: "r", status: "failed", errorMessage: INTERRUPTED_RUN_MESSAGE });
+  assert.equal(effectiveRun(run, "running").status, "running");
+  assert.equal(effectiveRun(run, "queued").status, "running");
+  assert.equal(effectiveRun({ status: "completed" }, null).status, "completed");
+  assert.equal(effectiveRun(null, null), null);
+});
+
+test("remaining to-complete markers are read from a human-edited text", () => {
+  assert.deepEqual(
+    placeholdersIn("Équipe complète.\n\n[À COMPLÉTER : 1 ingénieur de développement] et [À COMPLÉTER : 1 ingénieur de développement] puis [À COMPLÉTER]"),
+    ["1 ingénieur de développement", "Élément à compléter"],
+  );
+  assert.deepEqual(placeholdersIn("Texte finalisé par l'équipe."), []);
+});

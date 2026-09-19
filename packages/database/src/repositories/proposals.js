@@ -191,7 +191,7 @@ export async function replaceSectionAfterRegeneration(sectionId, section, instru
   }
 }
 
-export async function saveHumanSectionEdit({ revisionId, sectionId, content, instruction }, pool = getPool()) {
+export async function saveHumanSectionEdit({ revisionId, sectionId, content, instruction, missingItems = [] }, pool = getPool()) {
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
@@ -208,9 +208,10 @@ export async function saveHumanSectionEdit({ revisionId, sectionId, content, ins
     const updated = await client.query(
       `UPDATE proposal_sections SET
          content = $2, status = 'needs_review', last_edited_by = 'human',
+         missing_items = $3::jsonb, warnings = '[]'::jsonb,
          version = version + 1, updated_at = NOW()
        WHERE id = $1 RETURNING *`,
-      [sectionId, content],
+      [sectionId, content, JSON.stringify(missingItems)],
     );
     await client.query("COMMIT");
     return mapSection(updated.rows[0]);

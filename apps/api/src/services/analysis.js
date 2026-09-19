@@ -6,6 +6,7 @@ import {
   listRequirements,
   listTenderPages,
 } from "@tenderpilot/database";
+import { effectiveRun } from "./run-state.js";
 
 function httpError(statusCode, message) {
   return Object.assign(new Error(message), { statusCode });
@@ -60,7 +61,7 @@ export function createAnalysisService({ pool, queue }) {
         if (["waiting", "delayed", "prioritized"].includes(jobState)) queueStatus = "queued";
         if (jobState === "active") queueStatus = "running";
       }
-      return { tenderId, queueStatus, run, requirements };
+      return { tenderId, queueStatus, run: effectiveRun(run, queueStatus), requirements };
     },
 
     async correctPage({ tenderId, pageNumber, text, reason }) {

@@ -52,6 +52,9 @@ Each requirement is routed to one section in code. Submission documents, revenue
 | A section edited by a human or approved is never overwritten by a full regeneration; the check is enforced in SQL | `proposals.js` repository |
 | An explicit regeneration keeps the previous text in `human_revisions` | `proposals.js` repository |
 | Human corrections and approved sections are passed to the following sections | `writer.js` |
+| After a human edit, the to-complete list is recomputed from the markers left in the text and old validator warnings are cleared | `proposals.js` service |
+| Future commitments (deadlines, receptions, payment terms) are accepted with a commitment sentence, not listed as missing items; certification scope is never described beyond the source | `writer-prompt.js` |
+| A run left in `running` by a stopped worker is reported as interrupted, so the interface never shows an endless running state | `run-state.js` |
 
 ## API
 

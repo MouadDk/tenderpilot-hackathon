@@ -6,7 +6,7 @@
   "scripts": {
     "start": "node --env-file=../../.env src/index.js",
     "dev": "node --watch --env-file=../../.env src/index.js",
-    "check": "node --check src/index.js && node --check src/app.js && node --check src/infrastructure.js && node --check src/routes/health.js && node --check src/routes/tenders.js && node --check src/routes/company.js && node --check src/routes/analysis.js && node --check src/routes/knowledge.js && node --check src/routes/qualification.js && node --check src/services/tenders.js && node --check src/services/company.js && node --check src/services/analysis.js && node --check src/services/knowledge.js && node --check src/services/qualification.js && node --check src/routes/proposals.js && node --check src/services/proposals.js && node --check src/services/proposal-docx.js",
+    "check": "node --check src/index.js && node --check src/app.js && node --check src/infrastructure.js && node --check src/routes/health.js && node --check src/routes/tenders.js && node --check src/routes/company.js && node --check src/routes/analysis.js && node --check src/routes/knowledge.js && node --check src/routes/qualification.js && node --check src/services/tenders.js && node --check src/services/company.js && node --check src/services/analysis.js && node --check src/services/knowledge.js && node --check src/services/qualification.js && node --check src/routes/proposals.js && node --check src/services/proposals.js && node --check src/services/proposal-docx.js && node --check src/services/run-state.js",
     "test": "node --test"
   },
   "dependencies": {
