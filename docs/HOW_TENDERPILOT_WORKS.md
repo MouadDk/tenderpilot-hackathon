@@ -413,6 +413,45 @@ flowchart TD
 
 ---
 
+## 8c. Bonus analyses — contradictions in the CPS and similar past contracts
+
+Both run inside the existing steps and never fail the analysis: if one breaks, the
+decision and the mémoire are produced anyway, and the error is logged.
+
+### Contradictions inside the tender file (after the Extractor)
+
+`packages/agents/src/cps-consistency.js`, same principle as everywhere: **the AI proposes, the code decides.**
+
+| Layer | What it compares | Who decides |
+|---|---|---|
+| Code checks | execution delay (cover vs CPS), planning end (M+n) vs delay, provisional deposit (cover vs CPS), estimate vs price schedule total, HT + 20 % VAT = TTC, grading grid total vs « notées sur N points », technical total vs threshold base, project manager years (team table vs clause), deadline vs public session date | Code only, confidence 1, verbatim quotes with pages |
+| GPT-5.5 pass (`consistency-v1`) | all extracted requirements, looking for any other incompatible pair (subcontracting forbidden vs allowed, payment 60 vs 90 days…) | The code keeps a proposal only if both requirement ids exist, they share a subject word, and their quotes state **different values** or **opposite permissions**. Kept findings are capped at 80 % confidence and shown « à confirmer » |
+
+Each contradiction carries its two pages (one click opens the PDF on the quote) and a
+drafted **question for the buyer** (« demande d'éclaircissement »), also written in the
+DOCX summary.
+
+Measured: 0 contradictions on the 10 organizer tenders, the 80-page CPS and TEST-1/2/3
+(consistent files; the model proposed 0 as well). On TEST-4, which has 5 planted
+contradictions: 5/5 found, 3 by code and 2 by the model after code validation. OCR noise
+(« à10h00 », curly apostrophes) and per-lot delays are covered by tests.
+
+### Similar past contracts (with the Qualifier)
+
+`packages/agents/src/market-comparison.js`. There is no public award database in the
+subject, so « les derniers marchés attribués similaires » are the contracts already awarded
+to the company (its references). The code reads the tender's buyer, sector, estimate (HT)
+and delay from the pages, ranks the references by same sector (0.4), same buyer (0.2),
+object similarity from pgvector embeddings (0.4) and recency, then compares:
+
+- size: inside the range of similar contracts, or « N fois plus gros » (capacity risk);
+- delay: shorter than every similar contract (tight planning) or longer (team availability);
+- buyer: « vous avez déjà travaillé pour … » with the closest contract;
+- the two closest past proposals (mémoires déjà rendus).
+
+No model writes any of these sentences: every figure comes from the tender pages or the
+reference table.
+
 ## 9. Where things run
 
 ```mermaid
