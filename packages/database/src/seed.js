@@ -11,6 +11,7 @@ import { extractPagesFromPdf } from "@tenderpilot/document-processing";
 import { closePool, getPool } from "./client.js";
 import { migrate } from "./migrate.js";
 import {
+  getCompanyProfile,
   upsertCompanyDocuments,
   upsertCompanyProfile,
   upsertReferenceProjects,
@@ -285,7 +286,14 @@ export async function seedCompanyData(pool = getPool()) {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const pool = getPool();
   try {
-    await seedCompanyData(pool);
+    // The profile is entered once: a restart must never overwrite what the user edited.
+    await migrate(pool);
+    const existing = await getCompanyProfile(pool);
+    if (existing && process.env.SEED_FORCE !== "1") {
+      console.log(`Company profile already present (${existing.legalName}): initial import skipped. Set SEED_FORCE=1 to re-import the dataset.`);
+    } else {
+      await seedCompanyData(pool);
+    }
   } catch (err) {
     console.error("Failed to seed company data:", err);
     process.exit(1);

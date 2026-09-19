@@ -39,6 +39,7 @@ export function createApiInfrastructure() {
   const workspaceRoot = fileURLToPath(new URL("../../../", import.meta.url));
   const uploadDirectory = process.env.UPLOAD_DIR || "data/uploads";
   const ocrServiceUrl = process.env.OCR_SERVICE_URL || "http://localhost:8081";
+  const knowledgeService = createKnowledgeService({ pool });
 
   return {
     pool,
@@ -58,9 +59,9 @@ export function createApiInfrastructure() {
       },
     },
     tenderService: createTenderService({ pool, queue, workspaceRoot, uploadDirectory }),
-    companyService: createCompanyService({ pool }),
+    companyService: createCompanyService({ pool, workspaceRoot, reindex: () => knowledgeService.index() }),
     analysisService: createAnalysisService({ pool, queue: analysisQueue }),
-    knowledgeService: createKnowledgeService({ pool }),
+    knowledgeService,
     qualificationService: createQualificationService({ pool, queue: qualificationQueue }),
     proposalService: createProposalService({ pool, queue: writerQueue }),
     complianceService: createComplianceService({ pool, queue: complianceQueue }),

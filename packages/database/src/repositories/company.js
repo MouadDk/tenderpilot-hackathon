@@ -256,3 +256,18 @@ export async function listTeamMembers(pool = getPool()) {
   const result = await pool.query("SELECT * FROM team_members ORDER BY id");
   return result.rows.map(mapTeamMember);
 }
+
+export async function deleteReferenceProject(id, pool = getPool()) {
+  const result = await pool.query("DELETE FROM reference_projects WHERE id = $1", [id]);
+  return result.rowCount > 0;
+}
+
+export async function deleteTeamMember(id, pool = getPool()) {
+  const result = await pool.query("DELETE FROM team_members WHERE id = $1", [id]);
+  return result.rowCount > 0;
+}
+
+export async function deleteCompanyDocument(id, pool = getPool()) {
+  const result = await pool.query("DELETE FROM company_documents WHERE id = $1", [id]);
+  return result.rowCount > 0;
+}
