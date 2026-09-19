@@ -11,7 +11,13 @@ import { buildExtractorUserPrompt, EXTRACTOR_PROMPT_VERSION, EXTRACTOR_SYSTEM_PR
 import { buildQualifierPrompt, QUALIFIER_PROMPT_VERSION, QUALIFIER_SYSTEM_PROMPT } from "./qualifier-prompt.js";
 import { buildWriterUserPrompt, WRITER_SYSTEM_PROMPT } from "./writer-prompt.js";
 import { buildComplianceUserPrompt, COMPLIANCE_SYSTEM_PROMPT } from "./compliance-prompt.js";
-import { buildConsistencyUserPrompt, CONSISTENCY_PROMPT_VERSION, CONSISTENCY_SYSTEM_PROMPT } from "./consistency-prompt.js";
+import {
+  buildConsistencyUserPrompt,
+  buildContradictionVerifierPrompt,
+  CONSISTENCY_PROMPT_VERSION,
+  CONSISTENCY_SYSTEM_PROMPT,
+  CONTRADICTION_VERIFIER_PROMPT,
+} from "./consistency-prompt.js";
 
 const ExtractedRequirementSchema = z.object({
   statement: z.string(),
@@ -36,8 +42,16 @@ const ExtractorOutputSchema = z.object({
 export const REASONING_MAX_COMPLETION_TOKENS = {
   qualifier: 6000,
   compliance: 12000,
-  consistency: 12000,
 };
+
+/**
+ * The contradiction search is the only GPT-5.5 call that reads the whole tender: its
+ * reasoning grows with the number of requirements. Measured: 290 requirements (80 pages)
+ * used 6 600 tokens, so the cap leaves twice that margin and follows the document size.
+ */
+export function consistencyTokenCap(requirementCount) {
+  return Math.min(32000, Math.max(8000, 4000 + 40 * requirementCount));
+}
 
 const QualifierOutputSchema = z.object({
   status: z.enum(["satisfied", "not_satisfied", "unknown", "needs_review"]),
@@ -207,11 +221,45 @@ const ConsistencyOutputSchema = z.object({
   })),
 });
 
-/** Proposes contradictions between extracted requirements; the code validates each one. */
-export function createConsistencyModelClient({ config = getAiConfig().reasoning, cache = null } = {}) {
+const ContradictionVerdictSchema = z.object({
+  sameObject: z.boolean(),
+  objectA: z.string(),
+  objectB: z.string(),
+});
+
+/**
+ * GPT-5.5 proposes contradictions between extracted requirements (reasoning over the whole
+ * file); GPT-4.1 verifies each candidate on its two passages only (a classification); the
+ * code validates both answers.
+ */
+export function createConsistencyModelClient({ config = getAiConfig().reasoning, verifierConfig = getAiConfig().extractor, cache = null } = {}) {
   const client = new OpenAI({ apiKey: config.apiKey, baseURL: config.baseUrl, timeout: 120_000, maxRetries: 1 });
+  const verifier = new AzureOpenAI({
+    apiKey: verifierConfig.apiKey,
+    endpoint: verifierConfig.endpoint,
+    apiVersion: verifierConfig.apiVersion,
+    deployment: verifierConfig.deployment,
+  });
   return {
     model: config.model,
+    async verifyContradiction({ left, right }) {
+      const messages = [
+        { role: "system", content: CONTRADICTION_VERIFIER_PROMPT },
+        { role: "user", content: buildContradictionVerifierPrompt(left, right) },
+      ];
+      return cachedLlmCall(cache, ["contradiction-verifier", CONSISTENCY_PROMPT_VERSION, verifierConfig.deployment, messages], async () => {
+        const completion = await verifier.chat.completions.parse({
+          model: verifierConfig.deployment,
+          messages,
+          response_format: zodResponseFormat(ContradictionVerdictSchema, "contradiction_verdict"),
+          max_tokens: 300,
+          temperature: 0,
+        });
+        const parsed = completion.choices[0]?.message?.parsed;
+        if (!parsed) throw new Error("Contradiction verifier returned no structured output");
+        return ContradictionVerdictSchema.parse(parsed);
+      });
+    },
     async findContradictions({ requirements }) {
       const messages = [
         { role: "system", content: CONSISTENCY_SYSTEM_PROMPT },
@@ -222,7 +270,7 @@ export function createConsistencyModelClient({ config = getAiConfig().reasoning,
           model: config.model,
           messages,
           response_format: zodResponseFormat(ConsistencyOutputSchema, "cps_contradictions"),
-          max_completion_tokens: REASONING_MAX_COMPLETION_TOKENS.consistency,
+          max_completion_tokens: consistencyTokenCap(requirements.length),
         });
         const message = completion.choices[0]?.message;
         if (message?.refusal) throw new Error(`Consistency check refused the request: ${message.refusal}`);

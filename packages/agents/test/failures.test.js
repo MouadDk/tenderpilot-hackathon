@@ -62,3 +62,11 @@ test("a response cut by the token cap is explained and retried", () => {
   assert.equal(failure.permanent, false);
   assert.match(failure.message, /limite de longueur/);
 });
+
+test("the contradiction search cap follows the size of the tender", async () => {
+  const { consistencyTokenCap } = await import("../src/model-clients.js");
+  assert.equal(consistencyTokenCap(37), 8000);
+  assert.equal(consistencyTokenCap(290), 15600);
+  assert.ok(consistencyTokenCap(290) >= 2 * 6583, "twice the consumption measured on the 80-page CPS");
+  assert.equal(consistencyTokenCap(2000), 32000);
+});

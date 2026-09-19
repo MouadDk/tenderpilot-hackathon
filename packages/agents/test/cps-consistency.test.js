@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   detectCpsContradictions,
   findDeterministicContradictions,
+  acceptVerification,
   parseFrenchNumber,
   validateModelContradiction,
 } from "../src/cps-consistency.js";
@@ -102,4 +103,42 @@ test("a model failure keeps the deterministic findings", async () => {
   const result = await detectCpsContradictions({ pages: tenderPages({ cpsDelay: "12" }), requirements, modelClient });
   assert.equal(result.contradictions.length, 1);
   assert.equal(result.meta.modelError, "timeout");
+});
+
+// The false positive found on the 80-page CPS: same sentence template, two different deliverables.
+const keysDoc = { id: "k", statement: "Livrer la documentation des clés d'accès 2 semaines avant la recette.", sourcePage: 29, sourceExcerpt: "Le titulaire est tenu de livrer la documentation relative à la gestion des clés d'accès au plus tard 2 semaines avant la recette provisoire." };
+const versionsDoc = { id: "v", statement: "Livrer la documentation des versions d'API 4 semaines avant la recette.", sourcePage: 34, sourceExcerpt: "Le titulaire est tenu de livrer la documentation relative à la gestion des versions d'API au plus tard 4 semaines avant la recette provisoire." };
+const templatePair = new Map([["k", keysDoc], ["v", versionsDoc]]);
+
+test("shared template words pass the first check, so a verifier is needed", () => {
+  assert.ok(validateModelContradiction({ requirementIds: ["k", "v"], subject: "Documentation des versions d'API" }, templatePair));
+});
+
+test("the code accepts a verdict only when both objects are copied verbatim and match", () => {
+  const candidate = validateModelContradiction({ requirementIds: ["k", "v"], subject: "Documentation" }, templatePair);
+  assert.equal(acceptVerification({ sameObject: false, objectA: "", objectB: "" }, candidate), false);
+  // A verifier claiming the same object with a phrase that is not on page 29 is refused.
+  assert.equal(acceptVerification({ sameObject: true, objectA: "gestion des versions d'API", objectB: "gestion des versions d'API" }, candidate), false);
+  const payment = validateModelContradiction({ requirementIds: ["r4", "r5"], subject: "Délai de paiement" }, byId);
+  assert.equal(acceptVerification({ sameObject: true, objectA: "délai de paiement", objectB: "délai de paiement" }, payment), true);
+});
+
+test("a candidate the verifier rejects or cannot check is dropped", async () => {
+  const modelClient = {
+    findContradictions: async () => [
+      { requirementIds: ["k", "v"], subject: "Documentation", explanation: "", question: "", confidence: 0.9 },
+      { requirementIds: ["r4", "r5"], subject: "Délai de paiement", explanation: "", question: "", confidence: 0.9 },
+      { requirementIds: ["r1", "r2"], subject: "Sous-traitance", explanation: "", question: "", confidence: 0.9 },
+    ],
+    verifyContradiction: async ({ left }) => {
+      if (/clés d'accès/.test(left)) return { sameObject: false, objectA: "", objectB: "" };
+      if (/sous-traitance/i.test(left)) throw new Error("timeout");
+      return { sameObject: true, objectA: "délai de paiement", objectB: "délai de paiement" };
+    },
+  };
+  const all = [...requirements, keysDoc, versionsDoc];
+  const result = await detectCpsContradictions({ pages: tenderPages(), requirements: all, modelClient });
+  assert.deepEqual(result.contradictions.map((item) => item.subject), ["Délai de paiement"]);
+  assert.equal(result.meta.modelValidated, 3);
+  assert.equal(result.meta.modelKept, 1);
 });

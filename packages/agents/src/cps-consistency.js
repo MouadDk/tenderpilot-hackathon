@@ -345,19 +345,43 @@ function samePair(left, right) {
  * Runs both layers. A model failure never loses the deterministic findings: it is
  * reported in `meta.modelError` and the analysis goes on.
  */
+/**
+ * Second opinion on one candidate, from a verifier that sees only the two passages. The code
+ * accepts it only when the verifier says both passages concern the same object and copies
+ * that object verbatim from each passage, with a word in common. Long CPS files repeat the
+ * same sentence template for different deliverables (« documentation relative à la gestion
+ * des clés d'accès » / « … des versions d'API »): shared words alone do not make one subject.
+ */
+export function acceptVerification(verdict, contradiction) {
+  if (!verdict?.sameObject) return false;
+  const [left, right] = contradiction.sources.map((source) => normalize(source.quote));
+  const objectA = normalize(verdict.objectA).trim();
+  const objectB = normalize(verdict.objectB).trim();
+  if (!objectA || !objectB || !left.includes(objectA) || !right.includes(objectB)) return false;
+  const wordsA = keywords(objectA);
+  return [...keywords(objectB)].some((word) => wordsA.has(word)) || objectA === objectB;
+}
+
 export async function detectCpsContradictions({ pages, requirements, modelClient = null, maxModelFindings = 8 }) {
   const deterministic = findDeterministicContradictions(pages);
-  const meta = { deterministic: deterministic.length, modelProposed: 0, modelKept: 0, modelError: null };
+  const meta = { deterministic: deterministic.length, modelProposed: 0, modelValidated: 0, modelKept: 0, modelError: null };
   let fromModel = [];
   if (modelClient && requirements.length >= 2) {
     try {
       const proposed = await modelClient.findContradictions({ requirements });
       const byId = new Map(requirements.map((item) => [item.id, item]));
       meta.modelProposed = proposed.length;
-      fromModel = proposed
+      const validated = proposed
         .map((candidate) => validateModelContradiction(candidate, byId))
         .filter(Boolean)
-        .filter((item) => !deterministic.some((known) => samePair(known, item)))
+        .filter((item) => !deterministic.some((known) => samePair(known, item)));
+      meta.modelValidated = validated.length;
+      // A candidate the verifier cannot confirm is dropped: no contradiction beats a false one.
+      const verdicts = await Promise.all(validated.map((item) => (modelClient.verifyContradiction
+        ? modelClient.verifyContradiction({ left: item.sources[0].quote, right: item.sources[1].quote }).catch(() => null)
+        : { sameObject: true, objectA: item.sources[0].quote, objectB: item.sources[1].quote })));
+      fromModel = validated
+        .filter((item, index) => acceptVerification(verdicts[index], item))
         .slice(0, maxModelFindings);
       meta.modelKept = fromModel.length;
     } catch (error) {
