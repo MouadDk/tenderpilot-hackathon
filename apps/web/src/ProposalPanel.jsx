@@ -118,15 +118,21 @@ function SectionCard({ section, requirementsById, company, openFindings = 0, onO
 
       {mode === "edit" ? (
         <div className="section-editor">
-          <textarea value={draft} onChange={(event) => setDraft(event.target.value)} rows={14} />
+          <label className="editor-label" htmlFor={`text-${section.id}`}>Texte de la section — modifiez directement ici</label>
+          <textarea id={`text-${section.id}`} value={draft} onChange={(event) => setDraft(event.target.value)} rows={14} />
+          <label className="editor-label" htmlFor={`note-${section.id}`}>Consigne pour l'IA (facultatif) — ne modifie pas le texte, guide les prochaines rédactions</label>
           <input
+            id={`note-${section.id}`}
             type="text"
             value={note}
             onChange={(event) => setNote(event.target.value)}
-            placeholder="Consigne à retenir pour les sections suivantes (facultatif)"
+            placeholder="Ex. : toujours mentionner le référent sécurité"
           />
+          {draft.trim() === section.content.trim() && (
+            <p className="section-hint">Le texte n'a pas encore été modifié : écrivez votre changement dans la zone « Texte de la section ».</p>
+          )}
           <div className="section-actions">
-            <button type="button" className="primary" onClick={saveEdit} disabled={busy || !draft.trim()}>Enregistrer la correction</button>
+            <button type="button" className="primary" onClick={saveEdit} disabled={busy || !draft.trim() || draft.trim() === section.content.trim()}>Enregistrer la correction</button>
             <button type="button" onClick={() => setMode("view")} disabled={busy}>Annuler</button>
           </div>
         </div>

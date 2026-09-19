@@ -65,7 +65,10 @@ export function createProposalService({ pool, queue }) {
     },
 
     async editSection(sectionId, { content, instruction }) {
-      await requireSection(sectionId);
+      const current = await requireSection(sectionId);
+      if (current.content.trim() === content.trim()) {
+        throw httpError(400, "The section text is unchanged; edit the text itself to save a correction");
+      }
       // The human text is now authoritative: remaining markers become the to-complete list
       // and the validator warnings, which described the agent draft, no longer apply.
       return saveHumanSectionEdit({

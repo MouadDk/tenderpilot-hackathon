@@ -905,3 +905,5 @@ mark.to-complete { background: rgba(251,191,36,0.2); color: #fde68a; padding: 0.
 .finding-accept button { padding: 0.5rem 0.9rem; border-radius: 7px; border: 1px solid var(--border-color); background: rgba(255,255,255,0.05); color: var(--text-primary); font: inherit; cursor: pointer; }
 .finding-accept button.primary { background: var(--accent-gradient); border-color: transparent; }
 .section-findings { padding: 0.22rem 0.55rem; border-radius: 999px; font-size: 0.68rem; font-weight: 700; color: #fda4af; background: rgba(251,113,133,0.16); }
+
+.editor-label { font-size: 0.78rem; font-weight: 600; color: var(--text-secondary); }
