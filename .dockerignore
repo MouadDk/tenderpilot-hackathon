@@ -1,0 +1,14 @@
+**/node_modules
+**/dist
+.git
+.claude
+.env
+.env.*
+!.env.example
+data
+output
+tmp
+temp
+coverage
+*.log
+services/ocr

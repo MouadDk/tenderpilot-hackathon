@@ -14,10 +14,12 @@
     "db:migrate": "pnpm --filter @tenderpilot/database run db:migrate",
     "db:seed": "pnpm --filter @tenderpilot/database run db:seed",
     "rag:index": "pnpm --filter @tenderpilot/agents run knowledge:index",
-    "infra:up": "docker compose up -d --wait",
+    "infra:up": "docker compose up -d --wait postgres redis ocr",
     "infra:down": "docker compose down",
     "infra:logs": "docker compose logs -f postgres redis ocr",
-    "infra:status": "docker compose ps"
+    "infra:status": "docker compose ps",
+    "app:up": "docker compose up -d --build",
+    "app:logs": "docker compose logs -f api worker setup web"
   },
   "engines": {
     "node": ">=20"

@@ -1,5 +1,23 @@
 name: tenderpilot
 
+# Shared by the API, the worker and the setup job: one image, the .env secrets, and
+# container addresses for the infrastructure instead of localhost.
+x-app: &app
+  build:
+    context: .
+    target: app
+  image: tenderpilot-app
+  env_file: .env
+  environment:
+    DATABASE_URL: postgresql://${POSTGRES_USER:-tenderpilot}:${POSTGRES_PASSWORD:-change-me-locally}@postgres:5432/${POSTGRES_DB:-tenderpilot}
+    REDIS_URL: redis://redis:6379
+    OCR_SERVICE_URL: http://ocr:8081
+    OCR_CACHE_DIR: /app/data/ocr-cache
+    HOST: 0.0.0.0
+  volumes:
+    # Uploads, page images, OCR cache and the organizer dataset are shared between services.
+    - ./data:/app/data
+
 services:
   postgres:
     image: pgvector/pgvector:pg16
@@ -36,6 +54,7 @@ services:
   ocr:
     build:
       context: ./services/ocr
+    image: tenderpilot-ocr
     environment:
       PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK: "True"
     ports:
@@ -48,6 +67,57 @@ services:
       timeout: 10s
       retries: 40
       start_period: 5m
+    restart: unless-stopped
+
+  # ---- Application services: web, API, worker, and a one-shot company data setup ----
+  api:
+    <<: *app
+    command: ["node", "apps/api/src/index.js"]
+    ports:
+      - "3000:3000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      # Any HTTP answer means the server is up and migrations are applied; /health itself
+      # reports degraded dependencies (for example OCR models still downloading).
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/health').then(() => process.exit(0)).catch(() => process.exit(1))"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    restart: unless-stopped
+
+  worker:
+    <<: *app
+    command: ["node", "apps/worker/src/index.js"]
+    depends_on:
+      api:
+        condition: service_healthy
+      ocr:
+        condition: service_started
+    restart: unless-stopped
+
+  setup:
+    <<: *app
+    # Idempotent: imports the company dataset, then embeds only new or changed chunks.
+    command: ["sh", "-c", "node packages/database/src/seed.js && node packages/agents/src/index-company-knowledge.js"]
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: "no"
+
+  web:
+    build:
+      context: .
+      target: web
+    image: tenderpilot-web
+    ports:
+      - "5173:80"
+    depends_on:
+      api:
+        condition: service_healthy
     restart: unless-stopped
 
 volumes:

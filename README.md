@@ -51,7 +51,7 @@ The application must use separate agent responsibilities. A single prompt that g
 - **Document processing:** PDF.js extraction, PaddleOCR primary OCR, and Tesseract fallback
 - **LLM:** OpenAI-compatible Numeos endpoint, configured through environment variables
 - **Export:** DOCX first, with optional PDF generation
-- **Runtime:** Docker Compose with PostgreSQL, Redis, and a local OCR service; the web, API, and worker currently run with pnpm
+- **Runtime:** Docker Compose: PostgreSQL, Redis, PaddleOCR, API, worker, nginx web, and a one-shot data setup (`docker compose up --build`)
 
 The suggested monorepo layout is:
 
@@ -91,46 +91,44 @@ Use [`docs/GIT_WORKFLOW.md`](docs/GIT_WORKFLOW.md) for professional branches, co
 
 Use [`docs/WORKFLOW_DIAGRAMS.md`](docs/WORKFLOW_DIAGRAMS.md) to understand each processing stage and the complete agent workflow.
 
-Prerequisites:
+### Quick start with Docker (one command)
 
-- Git
-- Docker Desktop with Docker Compose
-- Node.js 20+ and Corepack
-- A Numeos API base URL and API key
+Prerequisites: Git, Docker Desktop with Docker Compose, and the Numeos and Azure OpenAI credentials.
 
-Create your local environment file:
+1. Create the environment file and fill in `LLM_URL`, `LLM_API_KEY`, and the `AZURE_OPENAI_*` values:
+
+   ```bash
+   cp .env.example .env
+   ```
+
+   On PowerShell: `Copy-Item .env.example .env`. Never commit `.env`: an exposed API key is eliminatory in the challenge.
+
+2. Copy the organizer dataset (not stored in Git) into `data/organizer/dataset/` so that `data/organizer/dataset/profil-entreprise.json` exists.
+
+3. Start everything:
+
+   ```bash
+   docker compose up --build
+   ```
+
+4. Open `http://localhost:5173`.
+
+Compose starts seven services: `postgres`, `redis`, `ocr` (PaddleOCR), `api`, `worker`, `web` (nginx), and a one-shot `setup` job. The API applies the database migrations; `setup` then imports the company dataset and indexes it for RAG, reusing unchanged embeddings on later starts. The first start builds the images and downloads the OCR models, which can take several minutes. Data persists in Docker volumes and in `./data` (uploads, page images, OCR cache).
+
+Useful commands: `pnpm app:logs` follows the application logs, `docker compose ps` shows service health, and `docker compose down` stops everything.
+
+### Development mode
+
+Prerequisites: Node.js 20+ and Corepack, in addition to the above. Start only the infrastructure in Docker and run the applications with hot reload:
 
 ```bash
-cp .env.example .env
-```
-
-On PowerShell:
-
-```powershell
-Copy-Item .env.example .env
-```
-
-Never commit `.env` or place an API key directly in source code. An exposed API key is an eliminatory condition in the challenge.
-
-Start PostgreSQL, Redis, and the free local PaddleOCR service:
-
-```bash
+pnpm install
 pnpm infra:up
-pnpm infra:status
-```
-
-Seed the company knowledge base from the hackathon dataset into PostgreSQL:
-
-```bash
 pnpm db:seed
 pnpm rag:index
 ```
 
-`db:seed` imports the structured source data. `rag:index` creates attributable chunks,
-embeds only new or changed content, and stores the vectors in pgvector. Running it again
-reuses unchanged chunks.
-
-Run the application in three terminals:
+Then, in three terminals:
 
 ```powershell
 pnpm dev:api
@@ -138,9 +136,7 @@ pnpm dev:worker
 pnpm dev:web
 ```
 
-Open `http://localhost:5173`. The API automatically applies pending database migrations during development. You can also run them explicitly with `pnpm db:migrate`.
-
-The first OCR startup downloads its models and can take a few minutes. Later starts reuse the Docker model volume. Use `pnpm infra:down` when you want to stop the services. PostgreSQL, Redis, and OCR model data persist in Docker volumes.
+Stop the `api`, `worker`, and `web` containers first if they are running, because they use the same ports (3000 and 5173). `db:seed` imports the structured source data; `rag:index` creates attributable chunks, embeds only new or changed content, and stores the vectors in pgvector.
 
 Local PostgreSQL connection details:
 
@@ -153,12 +149,6 @@ Local PostgreSQL connection details:
 | Password | `change-me-locally` |
 
 These development credentials live in the ignored `.env` file and may be changed there.
-
-Once Dockerfiles for the API, web application, and worker are added, the complete application startup command will be:
-
-```bash
-docker compose up --build
-```
 
 ## Definition of done for the MVP
 
@@ -215,4 +205,4 @@ The hackathon dataset and cahier des charges are intentionally excluded from Git
 - [x] Proposal generation and human review workflow (Milestone 3)
 - [x] DOCX export of the reviewed proposal (Milestone 3)
 - [ ] Compliance agent and Writer–Compliance revision loop (Milestone 3)
-- [ ] Docker-based end-to-end production demo (Milestone 4)
+- [x] Docker-based end-to-end production demo: `docker compose up --build` (Milestone 4)
