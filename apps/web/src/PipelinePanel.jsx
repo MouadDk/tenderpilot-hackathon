@@ -60,6 +60,8 @@ export function PipelinePanel({ tenderId, disabled, onOpenProposal }) {
   }
 
   const question = run?.status === "waiting_human" ? run.pendingQuestion : null;
+  // A broken or unreadable document fails the same way on every retry: say so instead.
+  const permanentFailure = run?.status === "failed" && !run.interrupted && run.steps.some((step) => step.status === "failed" && step.permanent);
   return (
     <section className="pipeline-panel">
       <div className="pipeline-heading">
@@ -89,6 +91,16 @@ export function PipelinePanel({ tenderId, disabled, onOpenProposal }) {
           )}
         </div>
       </div>
+
+      {active && run.workerOffline && (
+        <div className="pipeline-error">
+          <strong>Le worker est arrêté</strong>
+          <p>
+            L'analyse est en pause. Elle reprendra automatiquement dès le redémarrage du worker
+            (<code>docker compose up -d worker</code>), sans refaire les étapes déjà terminées.
+          </p>
+        </div>
+      )}
 
       {run ? (
         <ol className="pipeline-steps">
@@ -130,7 +142,14 @@ export function PipelinePanel({ tenderId, disabled, onOpenProposal }) {
         </div>
       )}
 
-      {run?.status === "failed" && (
+      {run?.status === "failed" && permanentFailure && (
+        <div className="pipeline-error">
+          <strong>Ce document ne peut pas être analysé</strong>
+          <p>{run.errorMessage}</p>
+          <p>Aucune exigence n'a été inventée. Téléversez une version lisible du document (PDF texte ou scan net).</p>
+        </div>
+      )}
+      {run?.status === "failed" && !permanentFailure && (
         <div className="pipeline-error">
           <strong>{run.interrupted ? "Analyse interrompue" : "L'analyse s'est arrêtée après plusieurs tentatives"}</strong>
           <p>{run.errorMessage}</p>

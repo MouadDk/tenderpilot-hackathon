@@ -1,6 +1,7 @@
 import Fastify from "fastify";
 import cors from "@fastify/cors";
 import multipart from "@fastify/multipart";
+import { MAX_UPLOAD_MB } from "./services/tenders.js";
 import healthRoutes from "./routes/health.js";
 import tenderRoutes from "./routes/tenders.js";
 import companyRoutes from "./routes/company.js";
@@ -40,7 +41,7 @@ export function buildApp(options = {}) {
 
   app.register(multipart, {
     limits: {
-      fileSize: 50 * 1024 * 1024, // 50MB
+      fileSize: MAX_UPLOAD_MB * 1024 * 1024,
     },
   });
 

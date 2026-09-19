@@ -44,6 +44,27 @@ flowchart TD
 
 A run shown as running without any live job (for example while the worker is down) is reported as **interrupted**, with a **Reprendre** button, never as running forever.
 
+## Failure cases (EX-07)
+
+Every failure is classified: **permanent** (retrying would fail the same way, so it is not retried) or **temporary** (retried automatically, then resumable from the checkpoint). The message is always in French and says what to do.
+
+| Case | Kind | What the user sees |
+| --- | --- | --- |
+| Renamed file (.txt → .pdf) | refused at upload | « Ce fichier n'est pas un vrai PDF… » |
+| Empty file | refused at upload | « Le fichier PDF est vide. » |
+| File over 50 MB | refused before sending (interface), then by nginx and the API | « Le fichier dépasse la taille maximale de 50 Mo… » (a cut-off file is never saved) |
+| Damaged or truncated PDF | permanent | « Le fichier est endommagé ou n'est pas un PDF valide… » |
+| Password-protected PDF | permanent | « Le PDF est protégé par un mot de passe… » |
+| Every page unreadable (blank or bad scan) | permanent | « Les N pages sont illisibles : impossible d'extraire des exigences sans inventer… » |
+| Readable text but no verifiable requirement | permanent | « Aucune exigence n'a pu être extraite avec une citation vérifiable… » |
+| Some pages unreadable | not a failure | The rest is analysed; the pages are listed as unreadable, and Compliance reports them |
+| AI service unreachable, rate limit, server error | temporary | « Le service d'IA est injoignable… Les étapes terminées sont conservées » + Reprendre |
+| Refused key, missing .env variable | permanent | The variable to fix is named |
+| Worker stopped or crashed | paused | « Le worker est arrêté » ; the analysis resumes by itself when it restarts |
+| Long scanned PDF | — | The reading time limit grows with the page count (45 s per page, 10 min minimum) |
+
+The internal graphs of the Extractor, Writer and Compliance agents are compiled with `checkpointer: false`: they run inside an Orchestrator step, and inheriting its checkpointer made a resumed run replay the previous batch instead of reading the next pages.
+
 ## What is saved where
 
 | Store | Content |

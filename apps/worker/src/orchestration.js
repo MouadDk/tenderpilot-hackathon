@@ -10,7 +10,9 @@ import {
   updatePipelineRun,
   updatePipelineStep,
 } from "@tenderpilot/database";
-import { createOrchestratorGraph, runOrchestration, SECTION_PLAN } from "@tenderpilot/agents";
+import { resolve } from "node:path";
+import { createOrchestratorGraph, describeFailure, runOrchestration, SECTION_PLAN, userFailure } from "@tenderpilot/agents";
+import { countPdfPages } from "@tenderpilot/document-processing";
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -18,15 +20,30 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
  * Adapts each agent to the Orchestrator plan: a step reuses an up-to-date result
  * ("skipped") instead of paying for the same AI work twice, unless `fresh` is set.
  */
-export function createOrchestrationSteps({ pool, agentSteps, ingestionTimeoutMs = 10 * 60_000, pollMs = 3000 }) {
+/**
+ * How long the reading may take: a scanned page costs up to ~45 s of OCR, so an
+ * 80-page scan needs far more than a 7-page text PDF. Never less than 10 minutes.
+ */
+export function ingestionTimeoutFor(pageCount, { minimumMs = 10 * 60_000, perPageMs = 45_000 } = {}) {
+  return Math.max(minimumMs, (pageCount || 0) * perPageMs);
+}
+
+export function createOrchestrationSteps({ pool, agentSteps, workspaceRoot = process.cwd(), ingestionTimeoutMs, pollMs = 3000 }) {
   return {
     async ingest({ tenderId }) {
       let tender = await findTenderById(tenderId, pool);
       if (!tender) throw new Error("Appel d'offres introuvable.");
       const started = Date.now();
       let waited = false;
+      let timeoutMs = ingestionTimeoutMs;
+      if (!timeoutMs) {
+        const pageCount = tender.pageCount ?? await countPdfPages(resolve(workspaceRoot, tender.filePath)).catch(() => 0);
+        timeoutMs = ingestionTimeoutFor(pageCount);
+      }
       while (["uploaded", "queued", "processing"].includes(tender.status)) {
-        if (Date.now() - started > ingestionTimeoutMs) throw new Error("La lecture du PDF dure depuis trop longtemps; vérifiez le service OCR.");
+        if (Date.now() - started > timeoutMs) {
+          throw new Error(`La lecture du PDF dure depuis plus de ${Math.round(timeoutMs / 60_000)} minutes; vérifiez que le service OCR est démarré.`);
+        }
         waited = true;
         await sleep(pollMs);
         tender = await findTenderById(tenderId, pool);
@@ -38,11 +55,11 @@ export function createOrchestrationSteps({ pool, agentSteps, ingestionTimeoutMs 
         ran = true;
         pages = await listTenderPages(tenderId, pool);
       }
-      if (!pages.length) throw new Error("Aucune page n'a pu être lue dans ce PDF.");
+      if (!pages.length) throw userFailure(describeFailure(new Error(tender.errorMessage || "Aucune page n'a pu être lue dans ce PDF.")).message);
       const ocr = pages.filter((page) => page.extractionMethod === "ocr").length;
       const unreadable = pages.filter((page) => page.extractionMethod === "unreadable").length;
       if (unreadable === pages.length) {
-        throw new Error(`Les ${pages.length} pages sont illisibles : impossible d'extraire des exigences sans inventer. Fournissez un PDF de meilleure qualité ou corrigez l'OCR.`);
+        throw userFailure(`Les ${pages.length} pages sont illisibles : impossible d'extraire des exigences sans inventer. Fournissez un PDF de meilleure qualité ou corrigez l'OCR.`);
       }
       return {
         status: ran || waited ? "done" : "skipped",
@@ -55,7 +72,7 @@ export function createOrchestrationSteps({ pool, agentSteps, ingestionTimeoutMs 
       if (existing.length && !fresh) return { status: "skipped", message: `${existing.length} exigences déjà extraites et citées.` };
       const result = await agentSteps.extractRequirements(tenderId);
       if (!result.requirementsAccepted) {
-        throw new Error("Aucune exigence n'a pu être extraite avec une citation vérifiable. Vérifiez la lisibilité du document.");
+        throw userFailure("Aucune exigence n'a pu être extraite avec une citation vérifiable : le texte lu ne contient pas d'exigence exploitable. Vérifiez la lisibilité du document.");
       }
       return {
         status: "done",
@@ -132,7 +149,7 @@ export async function processPipelineJob({ pool, checkpointer, orchestrationStep
       const current = await findPipelineRun(run.id, pool);
       attempts = (current.steps.find((step) => step.key === stepKey)?.attempts ?? 0) + 1;
     }
-    await updatePipelineStep(run.id, stepKey, attempts ? { ...patch, attempts, message: null } : patch, pool);
+    await updatePipelineStep(run.id, stepKey, attempts ? { ...patch, attempts, message: null, permanent: false } : patch, pool);
     return attempts;
   }
 
@@ -151,7 +168,7 @@ export async function processPipelineJob({ pool, checkpointer, orchestrationStep
     }
     return { pipelineRunId: run.id, ...outcome };
   } catch (error) {
-    await updatePipelineRun(run.id, { status: "failed", errorMessage: String(error.message).slice(0, 500) }, pool);
+    await updatePipelineRun(run.id, { status: "failed", errorMessage: describeFailure(error).message.slice(0, 500) }, pool);
     return { pipelineRunId: run.id, status: "failed", error: error.message };
   }
 }

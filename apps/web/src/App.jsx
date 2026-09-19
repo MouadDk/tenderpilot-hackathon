@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { ProposalPanel } from "./ProposalPanel.jsx";
 import { PipelinePanel } from "./PipelinePanel.jsx";
 
+const MAX_UPLOAD_MB = 50;
+
 function normalizeMatchText(value) {
   return String(value || "")
     .normalize("NFKC")
@@ -136,22 +138,38 @@ export function App() {
     event.preventDefault();
     if (!file) return;
     const form = event.currentTarget;
-    setUploading(true);
     setError("");
+    // Checked before sending: no need to upload 50 MB to learn it is too large.
+    if (file.size > MAX_UPLOAD_MB * 1024 * 1024) {
+      setError(`Le fichier fait ${Math.round(file.size / 1024 / 1024)} Mo : la taille maximale est de ${MAX_UPLOAD_MB} Mo. Compressez le PDF ou retirez les annexes inutiles.`);
+      return;
+    }
+    if (!file.size) {
+      setError("Le fichier PDF est vide.");
+      return;
+    }
+    setUploading(true);
 
     try {
       const body = new FormData();
       body.append("file", file);
       const response = await fetch("/api/tenders", { method: "POST", body });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.message || result.error || "Upload failed");
+      // A proxy or network error may answer with HTML: never show a JSON parsing error.
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(result.message || (response.status === 413
+          ? `Le fichier dépasse la taille maximale de ${MAX_UPLOAD_MB} Mo.`
+          : `Le téléversement a échoué (erreur ${response.status}). Vérifiez que l'application est démarrée, puis réessayez.`));
+      }
       setSelectedTender(result.tender);
       setActivePageNumber(1);
       setFile(null);
       form.reset();
       await refresh();
     } catch (uploadError) {
-      setError(uploadError.message);
+      setError(uploadError instanceof TypeError
+        ? "Le serveur est injoignable : vérifiez que l'application est démarrée (docker compose up), puis réessayez."
+        : uploadError.message);
     } finally {
       setUploading(false);
     }

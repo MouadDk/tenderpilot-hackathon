@@ -16,4 +16,5 @@ export * from "./writer.js";
 export * from "./compliance-prompt.js";
 export * from "./compliance-rules.js";
 export * from "./compliance.js";
+export * from "./failures.js";
 export * from "./orchestrator.js";

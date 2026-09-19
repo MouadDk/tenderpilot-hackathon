@@ -14,17 +14,23 @@ export const INTERRUPTED_PIPELINE_MESSAGE = "L'analyse a été interrompue (red�
 
 const jobIdOf = (runId) => `pipeline-${runId}`;
 
-/** A run marked running/queued without a live job was interrupted; report it as resumable. */
-export function effectivePipelineRun(run, queueStatus) {
-  if (!run || !["queued", "running"].includes(run.status) || queueStatus) return run;
-  return { ...run, status: "failed", interrupted: true, errorMessage: run.errorMessage ?? INTERRUPTED_PIPELINE_MESSAGE };
+/**
+ * A run marked running/queued without a live job was interrupted; report it as resumable.
+ * A live job with no worker connected is waiting for the worker: it resumes on its own
+ * when the worker restarts, so the interface must not pretend it is still progressing.
+ */
+export function effectivePipelineRun(run, queueStatus, { workersOnline = null } = {}) {
+  if (!run || !["queued", "running"].includes(run.status)) return run;
+  if (!queueStatus) return { ...run, status: "failed", interrupted: true, errorMessage: run.errorMessage ?? INTERRUPTED_PIPELINE_MESSAGE };
+  return workersOnline === 0 ? { ...run, workerOffline: true } : run;
 }
 
 export function createPipelineService({ pool, queue }) {
   async function withQueueState(run) {
     if (!run) return { run: null, queueStatus: null };
     const queueStatus = await jobState(queue, jobIdOf(run.id));
-    return { run: effectivePipelineRun(run, queueStatus), queueStatus };
+    const workersOnline = queueStatus ? await queue.getWorkers().then((workers) => workers.length).catch(() => null) : null;
+    return { run: effectivePipelineRun(run, queueStatus, { workersOnline }), queueStatus };
   }
 
   async function requireRun(runId) {

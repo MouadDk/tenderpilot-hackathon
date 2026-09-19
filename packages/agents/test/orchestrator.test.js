@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { MemorySaver } from "@langchain/langgraph";
-import { createOrchestratorGraph, initialPipelineSteps, runOrchestration } from "../src/index.js";
+import { createOrchestratorGraph, extractTenderRequirements, initialPipelineSteps, runOrchestration, userFailure } from "../src/index.js";
 
 function fakeSteps({ decision = "go", failWrite = 0 } = {}) {
   const calls = [];
@@ -92,4 +92,64 @@ test("after repeated failures the run stops, then resumes from the failed step o
   const outcome = await runOrchestration(graph, { threadId: "down" });
   assert.equal(outcome.status, "completed");
   assert.deepEqual(calls.slice(5), ["write", "compliance"]);
+});
+
+test("a permanent failure (unreadable document) is not retried and says why", async () => {
+  const { calls, steps } = fakeSteps();
+  steps.extract = async () => {
+    calls.push("extract");
+    throw userFailure("Les 3 pages sont illisibles.");
+  };
+  const patches = [];
+  const graph = createOrchestratorGraph({
+    steps,
+    progress: async (key, patch) => { patches.push({ key, ...patch }); return 1; },
+    checkpointer: new MemorySaver(),
+    retry: fastRetry,
+  });
+  await assert.rejects(runOrchestration(graph, { threadId: "unreadable", tenderId: "t" }), /illisibles/);
+  assert.equal(calls.filter((key) => key === "extract").length, 1);
+  const failed = patches.find((patch) => patch.status === "failed");
+  assert.equal(failed.permanent, true);
+  assert.equal(failed.message, "Les 3 pages sont illisibles.");
+});
+
+test("after a resume, each extraction batch still reads its own pages", async () => {
+  // The model echoes one requirement per page it receives; it is down for the first two calls.
+  let calls = 0;
+  const modelClient = {
+    model: "fake",
+    async extract({ pages }) {
+      calls += 1;
+      if (calls <= 2) throw Object.assign(new Error("Connection error."), { name: "APIConnectionError" });
+      return {
+        model: "fake",
+        output: {
+          warnings: [],
+          requirements: pages.map((page) => ({
+            statement: `Exigence de la page ${page.pageNumber}`,
+            category: "technical",
+            severity: "mandatory",
+            sourcePage: page.pageNumber,
+            sourceExcerpt: page.text,
+            confidence: 0.9,
+            reviewNote: null,
+          })),
+        },
+      };
+    },
+  };
+  const pages = [1, 2, 3, 4, 5, 6, 7].map((pageNumber) => ({ pageNumber, text: `Le titulaire doit respecter la clause numéro ${pageNumber}.` }));
+  let extracted = [];
+  const { steps } = fakeSteps();
+  steps.extract = async () => {
+    const result = await extractTenderRequirements({ tenderId: "00000000-0000-4000-8000-000000000001", pages, modelClient });
+    extracted = result.requirements.map((item) => item.sourcePage);
+    return { status: "done", message: "ok" };
+  };
+  const graph = createOrchestratorGraph({ steps, checkpointer: new MemorySaver(), retry: fastRetry });
+  await assert.rejects(runOrchestration(graph, { threadId: "resume-batches", tenderId: "t" }), /Connection error/);
+  const outcome = await runOrchestration(graph, { threadId: "resume-batches" });
+  assert.equal(outcome.status, "completed");
+  assert.deepEqual(extracted, [1, 2, 3, 4, 5, 6, 7]);
 });

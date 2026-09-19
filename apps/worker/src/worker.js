@@ -1,5 +1,5 @@
 import { fileURLToPath } from "node:url";
-import { Worker } from "bullmq";
+import { UnrecoverableError, Worker } from "bullmq";
 import IORedis from "ioredis";
 import { getPool } from "@tenderpilot/database";
 import { createAgentSteps } from "./steps.js";
@@ -28,10 +28,13 @@ export async function startWorker() {
   cacheRedis.on("error", () => {});
   const agentSteps = createAgentSteps({ pool, workspaceRoot, redis: cacheRedis });
   const checkpointer = await createCheckpointer(pool);
-  const orchestrationSteps = createOrchestrationSteps({ pool, agentSteps });
+  const orchestrationSteps = createOrchestrationSteps({ pool, agentSteps, workspaceRoot });
 
   const workers = [
-    listen(new Worker(EXTRACTION_QUEUE, (job) => agentSteps.extractPages(job.data.tenderId), { connection, concurrency: 2 }), "Extraction"),
+    // A broken PDF is not read a second time: the queue retry only helps transient failures.
+    listen(new Worker(EXTRACTION_QUEUE, (job) => agentSteps.extractPages(job.data.tenderId).catch((error) => {
+      throw error.permanent ? new UnrecoverableError(error.userMessage) : error;
+    }), { connection, concurrency: 2 }), "Extraction"),
     listen(new Worker(ANALYSIS_QUEUE, (job) => agentSteps.extractRequirements(job.data.tenderId), { connection, concurrency: 1 }), "Analysis"),
     listen(new Worker(QUALIFICATION_QUEUE, (job) => agentSteps.qualify(job.data.tenderId), { connection, concurrency: 1 }), "Qualification"),
     listen(new Worker(WRITER_QUEUE, (job) => (job.name === "regenerate-section"

@@ -25,6 +25,7 @@ import {
   EXTRACTOR_PROMPT_VERSION,
   QUALIFIER_PROMPT_VERSION,
   WRITER_PROMPT_VERSION,
+  describeFailure,
   createExtractorModelClient,
   extractTenderRequirements,
   generateProposal,
@@ -77,9 +78,10 @@ export function createAgentSteps({ pool, workspaceRoot, redis }) {
         await updateTenderStatus(tenderId, status, { pageCount: pages.length }, pool);
         return { tenderId, status, pageCount: pages.length, unreadable: unreadablePages.length };
       } catch (error) {
+        const failure = describeFailure(error);
         await completeExtractionRun(runId, { status: "failed", pagesTotal: 0, pagesProcessed: 0, errors: [error.message] }, pool);
-        await updateTenderStatus(tenderId, "failed", { errorMessage: error.message }, pool);
-        throw error;
+        await updateTenderStatus(tenderId, "failed", { errorMessage: failure.message }, pool);
+        throw Object.assign(error, { userMessage: failure.message, permanent: failure.permanent });
       } finally {
         await ocrPipeline.close();
       }

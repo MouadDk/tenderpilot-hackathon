@@ -40,3 +40,11 @@ test("pipeline routes start, answer and retry an orchestrated analysis", async (
     ["retry", runId],
   ]);
 });
+
+test("a live job with no worker connected is reported as waiting for the worker", () => {
+  const offline = effectivePipelineRun({ id: runId, status: "running" }, "running", { workersOnline: 0 });
+  assert.equal(offline.status, "running");
+  assert.equal(offline.workerOffline, true);
+  assert.equal(effectivePipelineRun({ status: "running" }, "running", { workersOnline: 1 }).workerOffline, undefined);
+  assert.equal(effectivePipelineRun({ status: "running" }, "running").workerOffline, undefined);
+});

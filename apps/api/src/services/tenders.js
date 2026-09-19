@@ -14,6 +14,8 @@ import {
 } from "@tenderpilot/database";
 import { calculateFileSha256 } from "@tenderpilot/document-processing";
 
+export const MAX_UPLOAD_MB = 50;
+
 function httpError(statusCode, message) {
   return Object.assign(new Error(message), { statusCode });
 }
@@ -58,10 +60,10 @@ export function createTenderService({ pool, queue, workspaceRoot, uploadDirector
 
   return {
     async upload(part) {
-      if (!part) throw httpError(400, "A PDF file is required");
+      if (!part) throw httpError(400, "Aucun fichier reçu : choisissez un avis d'appel d'offres au format PDF.");
       if (part.mimetype !== "application/pdf") {
         part.file.resume();
-        throw httpError(415, "Only application/pdf uploads are accepted");
+        throw httpError(415, "Seuls les fichiers PDF sont acceptés.");
       }
 
       await mkdir(absoluteUploadDirectory, { recursive: true });
@@ -73,10 +75,14 @@ export function createTenderService({ pool, queue, workspaceRoot, uploadDirector
 
       try {
         await pipeline(part.file, createWriteStream(temporaryPath, { flags: "wx" }));
+        // The multipart parser cuts an oversized file instead of failing: never keep a truncated PDF.
+        if (part.file.truncated) {
+          throw httpError(413, `Le fichier dépasse la taille maximale de ${MAX_UPLOAD_MB} Mo. Compressez le PDF ou retirez les annexes inutiles.`);
+        }
         const fileStats = await stat(temporaryPath);
-        if (!fileStats.size) throw httpError(400, "The uploaded PDF is empty");
+        if (!fileStats.size) throw httpError(400, "Le fichier PDF est vide.");
         if (!(await hasPdfSignature(temporaryPath))) {
-          throw httpError(415, "The uploaded file does not have a valid PDF signature");
+          throw httpError(415, "Ce fichier n'est pas un vrai PDF (il a peut-être seulement été renommé en .pdf). Exportez le document au format PDF.");
         }
 
         const fileHash = await calculateFileSha256(temporaryPath);

@@ -34,6 +34,16 @@ async function renderPageToPng(page) {
   return canvas.toBuffer("image/png");
 }
 
+/** Reads only the page count, to size time limits before the (slow) extraction. */
+export async function countPdfPages(filePath) {
+  const loadingTask = getDocument({ data: new Uint8Array(await readFile(filePath)), cMapUrl, cMapPacked: true, standardFontDataUrl });
+  try {
+    return (await loadingTask.promise).numPages;
+  } finally {
+    await loadingTask.destroy();
+  }
+}
+
 export async function extractPagesFromPdf(
   filePath,
   { ocrPipeline, ocrCache, documentHash, pageImageDirectory, relativeImageDirectory } = {},

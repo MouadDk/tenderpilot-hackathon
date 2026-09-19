@@ -1,4 +1,5 @@
 import { Annotation, Command, END, START, StateGraph, interrupt } from "@langchain/langgraph";
+import { describeFailure } from "./failures.js";
 
 /** The plan of an analysis, in execution order. */
 export const PIPELINE_STEPS = [
@@ -29,7 +30,12 @@ const OrchestratorState = Annotation.Root({
  * decision is not Go. `steps` does the work; `progress` reports it.
  */
 export function createOrchestratorGraph({ steps, progress = async () => {}, checkpointer, retry = { maxAttempts: 2, initialInterval: 3000 } }) {
-  const retryPolicy = { maxAttempts: retry.maxAttempts, initialInterval: retry.initialInterval, retryOn: () => true };
+  // A broken document or a refused key fails the same way twice: only transient failures are retried.
+  const retryPolicy = {
+    maxAttempts: retry.maxAttempts,
+    initialInterval: retry.initialInterval,
+    retryOn: (error) => !describeFailure(error).permanent,
+  };
 
   function agentNode(key, run) {
     return async (state) => {
@@ -43,7 +49,8 @@ export function createOrchestratorGraph({ steps, progress = async () => {}, chec
         });
         return result.state ?? {};
       } catch (error) {
-        await progress(key, { status: "failed", message: String(error.message).slice(0, 300), attempt });
+        const failure = describeFailure(error);
+        await progress(key, { status: "failed", message: failure.message.slice(0, 300), permanent: failure.permanent, attempt });
         throw error;
       }
     };
