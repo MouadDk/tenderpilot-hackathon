@@ -63,7 +63,9 @@ export function buildQualification(tenderId, matches, requirements, submissionDa
   // The same project-manager gap is often stated twice (dedicated clause and team
   // composition): it is one blocker, reported once.
   const blockerMatches = matches.filter((item) => isEliminatoryEligibility(item) && item.status === "not_satisfied");
-  const firstManagerGap = blockerMatches.find((item) => item.matchedValue?.projectManagerGap);
+  // Prefer the dedicated clause ("Affecter un chef de projet…") over the long team composition.
+  const managerGaps = blockerMatches.filter((item) => item.matchedValue?.projectManagerGap);
+  const firstManagerGap = managerGaps.find((item) => !item.matchedValue.staffingPlan) ?? managerGaps[0];
   const blockers = blockerMatches
     .filter((item) => !item.matchedValue?.projectManagerGap || item === firstManagerGap)
     .map((item) => item.requirementId);

@@ -342,6 +342,9 @@ test("a project-manager gap stated twice is reported as one blocker", () => {
   const qualification = buildQualification(tenderId, matches, [clause, composition], "2026-03-12");
   assert.equal(qualification.decision, "no_go");
   assert.deepEqual(qualification.blockerRequirementIds, [clause.id]);
+  // Same result when the composition comes first: the dedicated clause is the one reported.
+  const reversed = buildQualification(tenderId, [...matches].reverse(), [composition, clause], "2026-03-12");
+  assert.deepEqual(reversed.blockerRequirementIds, [clause.id]);
 });
 
 test("team gaps are explained as the organizers ask, as a risk", () => {

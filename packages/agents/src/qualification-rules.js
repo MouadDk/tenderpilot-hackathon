@@ -159,29 +159,42 @@ function frenchDate(isoDate) {
   return day && month && year ? `${day}/${month}/${year}` : String(isoDate);
 }
 
+/** Readable name of a company document: its type, not its file name ("attestation-cnss"). */
+const DOCUMENT_NAMES = {
+  social_security_certificate: "attestation CNSS",
+  tax_certificate: "attestation fiscale",
+  commercial_register: "attestation du registre de commerce",
+  professional_insurance: "attestation d'assurance RC professionnelle",
+};
+
+function documentName(document) {
+  return DOCUMENT_NAMES[document.type] ?? document.title;
+}
+
 function evaluateDocumentDates(document, submissionDate, { requireValidity = false, requireRecent = false } = {}) {
+  const name = documentName(document);
   if (!submissionDate) {
     return requireValidity || requireRecent
-      ? { status: "needs_review", reason: `La date limite manque pour contrôler ${document.title}.` }
+      ? { status: "needs_review", reason: `La date limite manque pour contrôler ${name}.` }
       : { status: "satisfied" };
   }
   if (document.issuedAt && document.issuedAt > submissionDate) {
     return {
       status: "not_satisfied",
-      reason: `${document.title} délivrée le ${frenchDate(document.issuedAt)}, après la date limite du ${frenchDate(submissionDate)} : point de vigilance, produire une pièce valide à la date de dépôt (pas un motif de No-Go).`,
+      reason: `${name} délivrée le ${frenchDate(document.issuedAt)}, après la date limite du ${frenchDate(submissionDate)} : point de vigilance, produire une pièce valide à la date de dépôt (pas un motif de No-Go).`,
     };
   }
   if (document.expiresAt && document.expiresAt < submissionDate) {
     return {
       status: "not_satisfied",
-      reason: `${document.title} expirée le ${frenchDate(document.expiresAt)}, à renouveler avant la date limite du ${frenchDate(submissionDate)} : point de vigilance, pas un motif de No-Go.`,
+      reason: `${name} expirée le ${frenchDate(document.expiresAt)}, à renouveler avant la date limite du ${frenchDate(submissionDate)} : point de vigilance, pas un motif de No-Go.`,
     };
   }
   if ((requireValidity || requireRecent) && !document.issuedAt) {
-    return { status: "needs_review", reason: `La date de délivrance de ${document.title} est absente.` };
+    return { status: "needs_review", reason: `La date de délivrance de ${name} est absente.` };
   }
   if (requireValidity && !document.expiresAt) {
-    return { status: "needs_review", reason: `La date d'expiration de ${document.title} est absente.` };
+    return { status: "needs_review", reason: `La date d'expiration de ${name} est absente.` };
   }
   if (requireRecent && document.issuedAt) {
     const issued = new Date(`${document.issuedAt}T00:00:00Z`);
@@ -189,7 +202,7 @@ function evaluateDocumentDates(document, submissionDate, { requireValidity = fal
     if (issued.toISOString().slice(0, 10) < submissionDate) {
       return {
         status: "not_satisfied",
-        reason: `${document.title} délivrée le ${frenchDate(document.issuedAt)} : elle aura plus de trois mois à la date limite du ${frenchDate(submissionDate)}, à renouveler avant le dépôt (point de vigilance, pas un motif de No-Go).`,
+        reason: `${name} délivrée le ${frenchDate(document.issuedAt)} : elle aura plus de trois mois à la date limite du ${frenchDate(submissionDate)}, à renouveler avant le dépôt (point de vigilance, pas un motif de No-Go).`,
       };
     }
   }
@@ -336,8 +349,9 @@ function evaluateReferences(requirement, references, submissionDate) {
     ? eligible.filter((reference) => !reference.hasCompletionCertificate)
     : [];
   const satisfied = eligible.length >= minimum;
+  // Named by client, never by internal identifier: this text reaches the exported mémoire.
   const submissionActions = withoutCertificate.length
-    ? [`demander aux clients l'attestation de bonne exécution de ${withoutCertificate.map((item) => item.id).join(", ")}`]
+    ? [`demander l'attestation de bonne exécution des références ${withoutCertificate.map((item) => item.client ?? item.title ?? item.id).join(" et ")}`]
     : [];
   const vigilance = withoutCertificate.length
     ? ` Point de vigilance : ${withoutCertificate.length} référence(s) sans attestation de bonne exécution (${withoutCertificate.map((item) => item.id).join(", ")}), à demander aux clients avant le dépôt.`
