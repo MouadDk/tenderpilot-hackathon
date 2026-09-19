@@ -1,0 +1,79 @@
+import React from "react";
+import { DECISION_LABELS } from "./summary.js";
+
+function PageLink({ requirement, onOpenPage }) {
+  if (!requirement) return null;
+  return (
+    <button type="button" className="u-page-link" onClick={() => onOpenPage(requirement)}>
+      Page {requirement.sourcePage} de l'avis
+    </button>
+  );
+}
+
+function List({ title, hint, items, tone, onOpenPage, empty }) {
+  return (
+    <section className={`u-card u-list tone-${tone}`}>
+      <header>
+        <h3>{title} <span className="u-count">{items.length}</span></h3>
+        {hint && <p>{hint}</p>}
+      </header>
+      {items.length ? (
+        <ul>
+          {items.map((item, index) => (
+            <li key={`${item.text ?? item.reason}-${index}`}>
+              <span>{item.text ?? item.reason}</span>
+              <PageLink requirement={item.requirement} onOpenPage={onOpenPage} />
+            </li>
+          ))}
+        </ul>
+      ) : <p className="u-empty">{empty}</p>}
+    </section>
+  );
+}
+
+/** The Go / No-Go answer, then what blocks, what to do before submitting, and what to watch. */
+export function DecisionView({ summary, onOpenPage }) {
+  if (!summary) return <p className="u-empty">La décision apparaîtra dès que le Qualifier aura terminé.</p>;
+  const isGo = summary.decision === "go";
+  return (
+    <div className="u-decision">
+      <section className={`u-verdict ${isGo ? "is-go" : "is-nogo"}`}>
+        <span className="u-verdict-label">Décision Go / No-Go</span>
+        <strong>{DECISION_LABELS[summary.decision] ?? summary.decision}</strong>
+        <p>
+          {isGo
+            ? "Vous remplissez les conditions de participation vérifiables. Il reste des actions à mener avant le dépôt."
+            : summary.decision === "no_go"
+              ? `${summary.blockers.length} condition(s) éliminatoire(s) non remplie(s) : l'offre serait rejetée en l'état.`
+              : "Des conditions éliminatoires restent à vérifier par votre équipe."}
+        </p>
+      </section>
+
+      {summary.blockers.length > 0 && (
+        <List
+          title="Points bloquants"
+          hint="Chacun suffit à faire rejeter l'offre."
+          items={summary.blockers}
+          tone="danger"
+          onOpenPage={onOpenPage}
+        />
+      )}
+      <List
+        title="Actions avant le dépôt"
+        hint="Pièces à renouveler, joindre ou signer. Ce ne sont pas des motifs de rejet si elles sont faites à temps."
+        items={summary.actions}
+        tone="action"
+        onOpenPage={onOpenPage}
+        empty="Aucune action particulière détectée."
+      />
+      <List
+        title="Risques sur la note technique"
+        hint="Ils n'entraînent pas un No-Go à eux seuls, mais pèsent sur l'évaluation."
+        items={summary.risks}
+        tone="risk"
+        onOpenPage={onOpenPage}
+        empty="Aucun risque particulier détecté."
+      />
+    </div>
+  );
+}

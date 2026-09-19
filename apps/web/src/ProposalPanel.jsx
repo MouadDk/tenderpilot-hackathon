@@ -306,7 +306,7 @@ export function ProposalPanel({ tenderId, decision, requirements, onOpenPage }) 
       {!decision && <div className="qualification-note">Lancez d'abord le Go / No-Go : le mémoire s'appuie sur ses constats.</div>}
       {decision && decision !== "go" && (
         <div className="section-warnings">
-          La décision est « {decision.replace("_", " ")} ». Un mémoire peut être rédigé après confirmation, mais les points bloquants restent à traiter.
+          La décision est « {{ no_go: "NO-GO", needs_review: "à vérifier" }[decision] ?? decision} ». Un mémoire peut être rédigé après confirmation, mais les points bloquants restent à traiter.
         </div>
       )}
       {sections.length > 0 && (
