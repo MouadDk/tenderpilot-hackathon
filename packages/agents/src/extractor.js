@@ -43,7 +43,9 @@ export function createExtractorGraph({ modelClient }) {
       { retry: "prepare_retry", done: END },
     )
     .addEdge("prepare_retry", "extract");
-  return graph.compile();
+  // Run inside an Orchestrator step: never inherit its checkpointer, or a resumed run
+  // replays the previous call's state instead of processing the new input.
+  return graph.compile({ checkpointer: false });
 }
 
 function chunkPages(pages, batchSize) {

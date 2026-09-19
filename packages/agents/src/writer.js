@@ -67,7 +67,8 @@ export function createWriterGraph({ modelClient }) {
       { retry: "prepare_retry", done: END },
     )
     .addEdge("prepare_retry", "write_draft")
-    .compile();
+    // Invoked inside an Orchestrator step: never inherit its checkpointer (see extractor.js).
+    .compile({ checkpointer: false });
 }
 
 /** Turns a validated (or still invalid) draft into a storable proposal section. */

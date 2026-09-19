@@ -80,7 +80,8 @@ export function createComplianceGraph({ review, repair, maxRounds = 2 }) {
       { repair: "repair_sections", done: END },
     )
     .addEdge("repair_sections", "review_proposal")
-    .compile();
+    // Invoked inside an Orchestrator step: never inherit its checkpointer (see extractor.js).
+    .compile({ checkpointer: false });
 }
 
 function correctionInstruction(findings) {
