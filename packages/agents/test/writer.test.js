@@ -230,3 +230,17 @@ test("deliverables, milestones and grading rules are commitments, real gaps stay
   assert.equal(check("CV d'un chef de projet justifiant de 13 ans d'expérience"), false);
   assert.equal(check("liste détaillée des équipements matériels et logiciels affectés au marché"), false);
 });
+
+test("deliverables phrased as 'remis' or 'livrables', and reference claims outside the references section, are refused", () => {
+  const planning = requirement("Lot 4 : plan de remédiation, échéance M+6.", { category: "schedule" });
+  const refused = (item, sectionKey) => validateSectionDraft(
+    draft([{ text: `[À COMPLÉTER : ${item}]`, sourceIds: [] }], { missingItems: [item] }),
+    { evidence, requirements: [planning], sectionKey },
+  ).some((violation) => /engagement à formuler|section « Références similaires »/.test(violation));
+  const planningGap = "aucune référence ne mentionne la cartographie ou le plan de remédiation comme livrables réalisés ou remis à échéance";
+  assert.equal(refused(planningGap, "planning"), true);
+  assert.equal(refused("aucune référence en maintenance applicative", "understanding"), true);
+  assert.equal(refused("aucune référence dans le secteur santé, 2 références exigées", "references"), false);
+  assert.equal(refused("liste des moyens matériels et logiciels affectés au marché", "means"), false);
+  assert.equal(refused("CV d'un chef de projet justifiant de 13 ans, ou une référence comparable", "team"), false);
+});

@@ -25,7 +25,11 @@ const COMMITMENT_QUANTITY = /\b(\d+)\s*(jours?|semaines?|mois|unités?|forfaits?
 // What the company will deliver during the contract, its milestones, and the tender's own
 // grading rules are commitments or tender rules: never something the company must still provide.
 const DELIVERABLE = /(rapports?|livrables?|dossier de conception|supports? de formation|code source|binaires|documentation|plan de remédiation|procès-verbal|procès-verbaux)/i;
-const DELIVERY_VERB = /(preuve|justification|justificatif|fourniture|livraison|remise|fournir|livrer|remettre)/i;
+const DELIVERY_VERB = /(preuve|justification|justificatif|fourniture|livraison|remise|remis|fournir|livrer|remettre|réalisée?s?|échéance)/i;
+// Only the references and team sections receive the company's references and CVs: elsewhere,
+// "no reference shows X" means the section could not see them, not that they are missing.
+const REFERENCE_CLAIM = /\bréférences?\b/i;
+const SECTIONS_WITH_REFERENCES = new Set(["references", "team"]);
 const MILESTONE = /\bM\s*\+\s*\d+\b/;
 const GRADING_RULE = /(crit[eè]res? d.?[ée]valuation|valeur technique|grille de notation|note technique|jugement des offres)/i;
 
@@ -36,7 +40,7 @@ function commitmentReason(item, requirementText) {
     return "reprend une durée ou une quantité de l'avis";
   }
   if (MILESTONE.test(item)) return "reprend un jalon du planning de l'avis";
-  if ((DELIVERABLE.test(item) && DELIVERY_VERB.test(item)) || /\b(livraison|livrer|livrée?s?)\b/i.test(item)) {
+  if ((DELIVERABLE.test(item) && DELIVERY_VERB.test(item)) || /\b(livraison|livrer|livrée?s?|livrables?)\b/i.test(item)) {
     return "décrit un livrable que le titulaire remettra pendant le marché";
   }
   if (GRADING_RULE.test(item)) return "reprend une règle de notation de l'avis";
@@ -51,7 +55,7 @@ function numberSet(texts) {
  * Checks one section draft against the evidence it was given. Every returned string
  * is a violation that is sent back to the model for one correction attempt.
  */
-export function validateSectionDraft(draft, { evidence, requirements, tenderContext = "", findings = [], staffingPlan = null, maxWords = null }) {
+export function validateSectionDraft(draft, { evidence, requirements, tenderContext = "", findings = [], staffingPlan = null, maxWords = null, sectionKey = null }) {
   const violations = [];
   // A small margin: the budget is a target, not a reason to cut a necessary fact.
   const wordCount = draft.paragraphs.reduce((total, paragraph) => total + paragraph.text.split(/\s+/).filter(Boolean).length, 0);
@@ -85,6 +89,8 @@ export function validateSectionDraft(draft, { evidence, requirements, tenderCont
     const reason = commitmentReason(item, requirementText);
     if (reason) {
       violations.push(`« ${item} » ${reason} : c'est un engagement à formuler (« Nous nous engageons à… »), pas un élément à compléter. Retire-le de missingItems et du texte.`);
+    } else if (sectionKey && !SECTIONS_WITH_REFERENCES.has(sectionKey) && REFERENCE_CLAIM.test(item)) {
+      violations.push(`« ${item} » : les références de l'entreprise sont présentées et contrôlées dans la section « Références similaires », pas ici. Retire-le de missingItems et du texte.`);
     }
   }
 

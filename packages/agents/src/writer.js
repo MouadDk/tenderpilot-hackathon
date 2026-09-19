@@ -54,6 +54,7 @@ export function createWriterGraph({ modelClient }) {
         findings: state.input.findings ?? [],
         staffingPlan: state.input.staffingPlan ?? null,
         maxWords: state.input.section.maxWords ?? null,
+        sectionKey: state.input.section.key ?? null,
       }),
     }))
     .addNode("prepare_retry", async (state) => ({
