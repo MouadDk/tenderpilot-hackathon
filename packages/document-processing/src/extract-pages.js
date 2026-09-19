@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createCanvas } from "@napi-rs/canvas";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
+import { isCacheableOcrResult, ocrCacheKey } from "./ocr-cache.js";
 
 export const DOCUMENT_PROCESSOR_VERSION = "pdfjs-ocr-3";
 const pdfjsAssetsUrl = new URL("../node_modules/pdfjs-dist/", import.meta.url);
@@ -35,7 +36,7 @@ async function renderPageToPng(page) {
 
 export async function extractPagesFromPdf(
   filePath,
-  { ocrPipeline, pageImageDirectory, relativeImageDirectory } = {},
+  { ocrPipeline, ocrCache, documentHash, pageImageDirectory, relativeImageDirectory } = {},
 ) {
   const data = new Uint8Array(await readFile(filePath));
   const loadingTask = getDocument({
@@ -64,8 +65,17 @@ export async function extractPagesFromPdf(
           await writeFile(join(pageImageDirectory, imageFileName), image);
           pageImagePath = (relativeImageDirectory + "/" + imageFileName).replaceAll("\\", "/");
         }
-        const result = await ocrPipeline.recognize(image);
-        const engineWarnings = result.engine ? ["OCR_ENGINE:" + result.engine] : [];
+        // The same PDF is read many times: the OCR result is cached per document page.
+        const cacheKey = ocrCache && documentHash
+          ? ocrCacheKey({ documentHash, pageNumber, processorVersion: DOCUMENT_PROCESSOR_VERSION })
+          : null;
+        const cached = cacheKey ? await ocrCache.get(cacheKey) : null;
+        const result = cached ?? await ocrPipeline.recognize(image);
+        if (cacheKey && !cached && isCacheableOcrResult(result)) await ocrCache.set(cacheKey, result);
+        const engineWarnings = [
+          ...(result.engine ? ["OCR_ENGINE:" + result.engine] : []),
+          ...(cached ? ["OCR_CACHE:hit"] : []),
+        ];
         const qualityWarnings = ["OCR_QUALITY:" + result.qualityScore.toFixed(3)];
         pages.push({
           pageNumber,

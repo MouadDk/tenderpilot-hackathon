@@ -35,6 +35,7 @@ import {
 import {
   DOCUMENT_PROCESSOR_VERSION,
   createOcrPipeline,
+  createRedisOcrCache,
   extractPagesFromPdf,
 } from "@tenderpilot/document-processing";
 
@@ -43,7 +44,8 @@ import {
  * Orchestrator call the same functions, so both paths behave identically and
  * leave the same audit trail.
  */
-export function createAgentSteps({ pool, workspaceRoot }) {
+export function createAgentSteps({ pool, workspaceRoot, redis }) {
+  const ocrCache = redis ? createRedisOcrCache(redis) : null;
   return {
     async extractPages(tenderId) {
       const tender = await findTenderById(tenderId, pool);
@@ -56,6 +58,8 @@ export function createAgentSteps({ pool, workspaceRoot }) {
         const relativeImageDirectory = "data/page-images/" + tenderId;
         const extracted = await extractPagesFromPdf(resolve(workspaceRoot, tender.filePath), {
           ocrPipeline,
+          ocrCache,
+          documentHash: tender.fileHash,
           pageImageDirectory: resolve(workspaceRoot, relativeImageDirectory),
           relativeImageDirectory,
         });

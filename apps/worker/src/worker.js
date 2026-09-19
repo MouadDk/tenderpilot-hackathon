@@ -23,7 +23,10 @@ export async function startWorker() {
   const connection = new IORedis(redisUrl, { maxRetriesPerRequest: null });
   const pool = getPool();
   const workspaceRoot = fileURLToPath(new URL("../../../", import.meta.url));
-  const agentSteps = createAgentSteps({ pool, workspaceRoot });
+  // Separate client for the OCR cache: queue connections must never time out, cache reads should.
+  const cacheRedis = new IORedis(redisUrl, { maxRetriesPerRequest: 1 });
+  cacheRedis.on("error", () => {});
+  const agentSteps = createAgentSteps({ pool, workspaceRoot, redis: cacheRedis });
   const checkpointer = await createCheckpointer(pool);
   const orchestrationSteps = createOrchestrationSteps({ pool, agentSteps });
 
@@ -50,6 +53,7 @@ export async function startWorker() {
     async close() {
       await Promise.all(workers.map((worker) => worker.close()));
       connection.disconnect();
+      cacheRedis.disconnect();
     },
   };
 }

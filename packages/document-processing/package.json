@@ -5,7 +5,7 @@
   "type": "module",
   "exports": "./src/index.js",
   "scripts": {
-    "check": "node --check src/index.js && node --check src/hash.js && node --check src/extract-pages.js && node --check src/ocr-quality.js && node --check src/ocr-pipeline.js && node --check src/paddle-ocr.js && node --check src/tesseract-ocr.js",
+    "check": "node --check src/index.js && node --check src/hash.js && node --check src/extract-pages.js && node --check src/ocr-quality.js && node --check src/ocr-cache.js && node --check src/ocr-pipeline.js && node --check src/paddle-ocr.js && node --check src/tesseract-ocr.js",
     "test": "node --test"
   },
   "dependencies": {

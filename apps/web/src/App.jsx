@@ -777,15 +777,20 @@ export function App() {
                                 ⭐ Quality: {Math.round(Number(w.replace("OCR_QUALITY:", "")) * 100)}%
                               </span>
                             ))}
+                          {activePage?.warnings?.includes("OCR_CACHE:hit") && (
+                            <span className="meta-pill" title="Résultat OCR relu depuis le cache Redis (même document, même page)">
+                              ♻️ Cache OCR
+                            </span>
+                          )}
                         </div>
 
                         {/* Functional Warnings (excluding technical tags) */}
                         {activePage?.warnings?.some(
-                          (w) => !w.startsWith("OCR_ENGINE:") && !w.startsWith("OCR_QUALITY:")
+                          (w) => !w.startsWith("OCR_ENGINE:") && !w.startsWith("OCR_QUALITY:") && !w.startsWith("OCR_CACHE:")
                         ) && (
                           <div className="page-warning-box">
                             ⚠️ {activePage.warnings
-                              .filter((w) => !w.startsWith("OCR_ENGINE:") && !w.startsWith("OCR_QUALITY:"))
+                              .filter((w) => !w.startsWith("OCR_ENGINE:") && !w.startsWith("OCR_QUALITY:") && !w.startsWith("OCR_CACHE:"))
                               .join(", ")}
                           </div>
                         )}

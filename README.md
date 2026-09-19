@@ -47,7 +47,7 @@ The application must use separate agent responsibilities. A single prompt that g
 - **API:** Node.js 20, JavaScript, and Fastify
 - **Agent orchestration:** LangGraph
 - **Database:** PostgreSQL 16 with pgvector
-- **Queue and cache:** Redis 7 and BullMQ
+- **Queue and cache:** Redis 7 and BullMQ; OCR results are cached in Redis per document page (file hash + page), so rereading a scanned PDF takes seconds instead of minutes
 - **Document processing:** PDF.js extraction, PaddleOCR primary OCR, and Tesseract fallback
 - **LLM:** OpenAI-compatible Numeos endpoint, configured through environment variables
 - **Export:** DOCX first, with optional PDF generation
@@ -116,7 +116,7 @@ Prerequisites: Git, Docker Desktop with Docker Compose, and the Numeos and Azure
 
 4. Open `http://localhost:5173`.
 
-Compose starts seven services: `postgres`, `redis`, `ocr` (PaddleOCR), `api`, `worker`, `web` (nginx), and a one-shot `setup` job. The API applies the database migrations; `setup` then imports the company dataset and indexes it for RAG, reusing unchanged embeddings on later starts. The first start builds the images and downloads the OCR models, which can take several minutes. Data persists in Docker volumes and in `./data` (uploads, page images, OCR cache).
+Compose starts seven services: `postgres`, `redis`, `ocr` (PaddleOCR), `api`, `worker`, `web` (nginx), and a one-shot `setup` job. The API applies the database migrations; `setup` then imports the company dataset and indexes it for RAG, reusing unchanged embeddings on later starts. The first start builds the images and downloads the OCR models, which can take several minutes. Data persists in Docker volumes and in `./data` (uploads, page images, Tesseract language data).
 
 Useful commands: `pnpm app:logs` follows the application logs, `docker compose ps` shows service health, and `docker compose down` stops everything.
 
@@ -173,7 +173,7 @@ A build is demo-ready when a jury member can clone the repository, copy `.env.ex
 - Missing evidence must produce `unknown` or `needs_review`, never an invented match.
 - Deterministic checks such as dates, counts, amounts, certifications, and team size belong in code.
 - LLM output must be schema-validated before it is persisted or shown.
-- OCR and LLM results should be cached by document hash.
+- OCR results are cached in Redis by document hash and page; only clean results are cached, so a page read while an OCR engine was down is read again.
 - Human edits are authoritative and must survive later agent runs.
 
 ## Evaluation priorities
