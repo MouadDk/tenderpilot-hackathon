@@ -36,6 +36,7 @@ export function TenderWorkspace({ tender, onChanged }) {
   const [pipeline, setPipeline] = useState(null);
   const [requirements, setRequirements] = useState([]);
   const [qualification, setQualification] = useState(null);
+  const [insights, setInsights] = useState(null);
   const [unreadablePages, setUnreadablePages] = useState([]);
   const [tab, setTab] = useState("decision");
   const [busy, setBusy] = useState(false);
@@ -55,6 +56,7 @@ export function TenderWorkspace({ tender, onChanged }) {
       setPipeline(pipelineState);
       setRequirements(analysis.requirements ?? []);
       setQualification(qualified.qualification ?? null);
+      setInsights(qualified.insights ?? null);
       setUnreadablePages((pages.pages ?? []).filter((page) => page.extractionMethod === "unreadable").map((page) => page.pageNumber));
     } catch (loadError) {
       setError(loadError.message);
@@ -65,6 +67,7 @@ export function TenderWorkspace({ tender, onChanged }) {
     setPipeline(null);
     setRequirements([]);
     setQualification(null);
+    setInsights(null);
     setUnreadablePages([]);
     setError("");
     setTab("decision");
@@ -201,7 +204,7 @@ export function TenderWorkspace({ tender, onChanged }) {
             ))}
           </nav>
           <div className="u-tab-body">
-            {tab === "decision" && <DecisionView summary={summary} onOpenPage={setPageTarget} />}
+            {tab === "decision" && <DecisionView summary={summary} insights={insights} onOpenPage={setPageTarget} />}
             {tab === "requirements" && <RequirementsView requirements={requirements} onOpenPage={setPageTarget} />}
             {tab === "proposal" && (
               <div className="u-proposal">

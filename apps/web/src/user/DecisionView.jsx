@@ -1,4 +1,5 @@
 import React from "react";
+import { ContradictionsCard, MarketComparisonCard } from "./InsightsView.jsx";
 import { DECISION_LABELS } from "./summary.js";
 
 function PageLink({ requirement, onOpenPage }) {
@@ -36,8 +37,15 @@ function List({ title, hint, items, tone, onOpenPage, empty }) {
 }
 
 /** The Go / No-Go answer, then what blocks, what to do before submitting, and what to watch. */
-export function DecisionView({ summary, onOpenPage }) {
-  if (!summary) return <p className="u-empty">La décision apparaîtra dès que le Qualifier aura terminé.</p>;
+export function DecisionView({ summary, insights, onOpenPage }) {
+  if (!summary) {
+    return (
+      <div className="u-decision">
+        <p className="u-empty">La décision apparaîtra dès que le Qualifier aura terminé.</p>
+        <ContradictionsCard contradictions={insights?.contradictions} meta={insights?.contradictionsMeta} onOpenPage={onOpenPage} />
+      </div>
+    );
+  }
   const isGo = summary.decision === "go";
   return (
     <div className="u-decision">
@@ -62,6 +70,7 @@ export function DecisionView({ summary, onOpenPage }) {
           onOpenPage={onOpenPage}
         />
       )}
+      <ContradictionsCard contradictions={insights?.contradictions} meta={insights?.contradictionsMeta} onOpenPage={onOpenPage} />
       <List
         title="Actions avant le dépôt"
         hint="Pièces à renouveler, joindre ou signer. Ce ne sont pas des motifs de rejet si elles sont faites à temps."
@@ -87,6 +96,7 @@ export function DecisionView({ summary, onOpenPage }) {
         onOpenPage={onOpenPage}
         empty="Aucun risque particulier détecté."
       />
+      <MarketComparisonCard comparison={insights?.marketComparison} />
     </div>
   );
 }

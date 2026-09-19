@@ -939,3 +939,56 @@
   font-size: 0.68rem;
   font-weight: 600;
 }
+
+/* ---- Bonus analyses: CPS contradictions and similar past contracts ---- */
+.u-insight h3 { font-size: 1.05rem; }
+.u-insight header p,
+.u-insight-clean p {
+  margin-top: 0.2rem;
+  color: var(--text-secondary);
+  font-size: 0.82rem;
+  line-height: 1.5;
+}
+.u-insight ul { list-style: none; display: grid; gap: 0.75rem; margin-top: 0.7rem; }
+.u-insight.tone-contradiction { border-color: rgba(251, 146, 60, 0.45); }
+.u-insight.tone-contradiction > ul > li {
+  display: grid;
+  gap: 0.45rem;
+  border-left: 3px solid #fb923c;
+  padding: 0.35rem 0 0.35rem 0.75rem;
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+.u-insight-clean h3::before { content: "✓ "; color: var(--success); }
+.u-insight-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.u-badge.is-verified { background: rgba(52, 211, 153, 0.15); color: var(--success); }
+.u-badge.is-check { background: rgba(167, 139, 250, 0.15); color: #c4b5fd; }
+.u-question-draft {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.4rem;
+  margin: 0;
+  border-radius: 8px;
+  padding: 0.5rem 0.7rem;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-secondary);
+  font-size: 0.85rem;
+}
+.u-question-draft span { color: var(--text-primary); font-weight: 600; }
+.u-benchmarks li { display: flex; gap: 0.5rem; font-size: 0.88rem; line-height: 1.45; }
+.u-benchmarks li.level-watch { color: #fcd34d; }
+.u-table-scroll { overflow-x: auto; margin-top: 0.8rem; }
+.u-similar { width: 100%; border-collapse: collapse; font-size: 0.83rem; }
+.u-similar th {
+  padding: 0.4rem 0.5rem;
+  border-bottom: 1px solid var(--border-color);
+  color: var(--text-secondary);
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+}
+.u-similar td { padding: 0.5rem; border-bottom: 1px solid rgba(255, 255, 255, 0.05); vertical-align: top; }
+.u-similar td small { display: block; margin-top: 0.15rem; color: var(--text-secondary); font-size: 0.74rem; }
+.u-similar .u-chip { margin: 0 0.25rem 0.25rem 0; padding: 0.12rem 0.5rem; font-size: 0.72rem; }
+.qualification-panel .u-insight { margin: 1rem 0; }

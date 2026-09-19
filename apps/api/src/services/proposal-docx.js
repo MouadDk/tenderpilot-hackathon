@@ -58,7 +58,7 @@ function capitalize(text) {
  * The first-page summary: what the reader must know in ten seconds. Every line comes
  * from the Qualifier or the sections; nothing is written here that the analysis did not find.
  */
-export function buildProposalSummary({ qualification, requirements = [], sections = [] }) {
+export function buildProposalSummary({ qualification, requirements = [], sections = [], contradictions = [] }) {
   if (!qualification) return null;
   const requirementsById = new Map(requirements.map((item) => [item.id, item]));
   const matchesById = new Map(qualification.evidenceMatches.map((item) => [item.requirementId, item]));
@@ -86,6 +86,10 @@ export function buildProposalSummary({ qualification, requirements = [], section
     toComplete: limited(toComplete),
     toCompleteCount: toComplete.length,
     actions: limited(actions),
+    // Contradictions inside the tender file: questions to send to the buyer before the deadline.
+    questions: limited((contradictions ?? []).map((item) => (/\bpages?\b/i.test(item.question)
+      ? item.question
+      : `${item.question} (pages ${item.sources.map((source) => source.page).join(" et ")})`))),
   };
 }
 
@@ -105,6 +109,7 @@ export function buildProposalExportModel({
   qualification = null,
   requirements = [],
   finalVersion = null,
+  contradictions = [],
 }) {
   const ordered = [...sections].sort((left, right) => left.order - right.order);
   const unapproved = ordered.filter((section) => section.status !== "approved").length;
@@ -119,7 +124,7 @@ export function buildProposalExportModel({
       : finalVersion
         ? `Brouillon : état actuel du mémoire (${unapproved} section(s) non validée(s), ${toComplete} point(s) à compléter). La version finale n° ${finalVersion.version}, validée le ${new Date(finalVersion.approvedAt).toLocaleDateString("fr-FR")}, est téléchargeable séparément.`
         : `Document de travail : ${unapproved} section(s) non validée(s), ${toComplete} point(s) à compléter, ${openBlocking} point(s) de conformité bloquant(s). Le mémoire n'a pas encore été validé.`,
-    summary: buildProposalSummary({ qualification, requirements, sections: ordered }),
+    summary: buildProposalSummary({ qualification, requirements, sections: ordered, contradictions }),
     sections: ordered.map((section, index) => ({
       heading: `${index + 1}. ${section.title}`,
       paragraphs: section.content.split(/\n{2,}/).map((paragraph) => paragraph.trim()).filter(Boolean),
@@ -165,6 +170,7 @@ function summaryParagraphs(summary) {
     ...summaryList("Points bloquants", summary.blockers, { color: "B91C1C" }),
     ...summaryList(`À compléter par l'équipe (${summary.toCompleteCount})`, summary.toComplete, { color: "92400E", highlight: "yellow" }),
     ...summaryList("Actions avant le dépôt", summary.actions, { color: "1D4ED8" }),
+    ...summaryList("Questions à poser au maître d'ouvrage (contradictions du dossier)", summary.questions ?? [], { color: "C2410C" }),
   ];
 }
 

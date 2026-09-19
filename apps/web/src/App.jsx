@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { ProposalPanel } from "./ProposalPanel.jsx";
 import { PipelinePanel } from "./PipelinePanel.jsx";
+import { ContradictionsCard, MarketComparisonCard } from "./user/InsightsView.jsx";
 
 const MAX_UPLOAD_MB = 50;
 
@@ -68,6 +69,7 @@ export function App() {
   const [knowledgeMatches, setKnowledgeMatches] = useState([]);
   const [knowledgeBusy, setKnowledgeBusy] = useState(false);
   const [qualification, setQualification] = useState(null);
+  const [insights, setInsights] = useState(null);
   const [qualificationRun, setQualificationRun] = useState(null);
   const [qualificationQueueStatus, setQualificationQueueStatus] = useState(null);
   const [qualifying, setQualifying] = useState(false);
@@ -102,6 +104,7 @@ export function App() {
         if (qualificationResponse.ok) {
           const result = await qualificationResponse.json();
           setQualification(result.qualification ?? null);
+          setInsights(result.insights ?? null);
           setQualificationRun(result.run ?? null);
           setQualificationQueueStatus(result.queueStatus ?? null);
         }
@@ -586,6 +589,18 @@ export function App() {
                               </div>
                             )}
                             {qualification.assumptions?.map((item) => <div className="qualification-note" key={item}>{item}</div>)}
+                            <ContradictionsCard
+                              contradictions={insights?.contradictions}
+                              meta={insights?.contradictionsMeta}
+                              onOpenPage={(target) => {
+                                const targetPage = pages.find((page) => page.pageNumber === target.sourcePage);
+                                setActivePageNumber(target.sourcePage);
+                                setFocusedCitation(target);
+                                setViewerMode(targetPage?.pageImagePath ? "image" : "pdf");
+                                setReviewMode("pages");
+                              }}
+                            />
+                            <MarketComparisonCard comparison={insights?.marketComparison} />
                             <div className="compliance-list">
                               {[...requirements]
                                 .sort((a, b) => {

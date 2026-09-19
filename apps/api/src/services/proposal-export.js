@@ -4,6 +4,7 @@ import {
   findLatestQualification,
   findProposalByTender,
   findTenderById,
+  findTenderInsights,
   getCompanyProfile,
   listComplianceFindings,
   listProposalSections,
@@ -25,13 +26,14 @@ export async function renderProposalExport({ tenderId, pool, final = false }) {
   ]);
   if (!tender) throw httpError(404, "Tender not found");
   if (!proposal) throw httpError(404, "No proposal has been written for this tender");
-  const [sections, findings, run, qualification, requirements, finalVersion] = await Promise.all([
+  const [sections, findings, run, qualification, requirements, finalVersion, insights] = await Promise.all([
     listProposalSections(proposal.id, pool),
     listComplianceFindings(proposal.id, pool),
     findLatestComplianceRun(tenderId, pool),
     findLatestQualification(tenderId, pool),
     listRequirements(tenderId, pool),
     findLatestProposalFinalVersion(tenderId, {}, pool),
+    findTenderInsights(tenderId, pool),
   ]);
   if (!sections.length) throw httpError(409, "The proposal has no sections yet");
   const gate = evaluateApprovalGate({ sections, findings, run });
@@ -45,6 +47,7 @@ export async function renderProposalExport({ tenderId, pool, final = false }) {
     sections,
     qualification,
     requirements,
+    contradictions: insights.contradictions ?? [],
     companyName: profile?.legalName ?? "Entreprise",
     tenderLabel: `Appel d'offres ${baseName}`,
   });
