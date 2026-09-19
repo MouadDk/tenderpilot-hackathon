@@ -4,6 +4,8 @@
  */
 
 const DATED_LINE = /(expirée|délivrée) le \d{2}\/\d{2}\/\d{4}/;
+// Below this, the agent is not sure: the point is shown for the human to check.
+export const LOW_CONFIDENCE = 0.7;
 
 function capitalize(text) {
   return text.charAt(0).toUpperCase() + text.slice(1);
@@ -60,7 +62,19 @@ export function summarizeQualification(qualification, requirements = []) {
     });
   }
 
-  return { decision: qualification.decision, blockers, actions, risks };
+  // The agent says when it is not sure, and leaves the call to the human (cahier, FAQ).
+  const blockerIds = new Set(qualification.blockerRequirementIds);
+  const toCheck = qualification.evidenceMatches
+    .filter((match) => !blockerIds.has(match.requirementId) && match.status !== "satisfied" && match.confidence < LOW_CONFIDENCE)
+    .sort((left, right) => left.confidence - right.confidence)
+    .map((match) => ({
+      text: requirementsById.get(match.requirementId)?.statement ?? match.reason,
+      detail: match.reason,
+      confidence: match.confidence,
+      requirement: requirementsById.get(match.requirementId),
+    }));
+
+  return { decision: qualification.decision, blockers, actions, risks, toCheck };
 }
 
 export const SEVERITY_LABELS = {

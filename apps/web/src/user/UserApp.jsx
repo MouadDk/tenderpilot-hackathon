@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { CompanyProfile } from "./CompanyProfile.jsx";
 import { TenderWorkspace } from "./TenderWorkspace.jsx";
 import { requestJson, uploadTender } from "./api.js";
 import { DECISION_LABELS } from "./summary.js";
@@ -20,6 +21,7 @@ export function UserApp() {
   const [tenders, setTenders] = useState([]);
   const [overviews, setOverviews] = useState({});
   const [selectedId, setSelectedId] = useState(null);
+  const [view, setView] = useState("tenders");
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState("");
   const input = useRef(null);
@@ -56,6 +58,7 @@ export function UserApp() {
       // One step for the user: the analysis starts as soon as the PDF is uploaded.
       await requestJson(`/api/tenders/${tender.id}/pipeline`, { method: "POST", body: "{}" }).catch(() => {});
       setSelectedId(tender.id);
+      setView("tenders");
       await refresh();
     } catch (uploadError) {
       setError(uploadError.message);
@@ -80,13 +83,17 @@ export function UserApp() {
         </button>
         <input ref={input} type="file" accept="application/pdf,.pdf" hidden onChange={onFile} />
         {error && <p className="u-error">{error}</p>}
+        <button type="button" className={`u-nav ${view === "profile" ? "is-selected" : ""}`} onClick={() => setView("profile")}>
+          🏢 Profil entreprise
+          <span>références, CV, attestations</span>
+        </button>
         <h3 className="u-sidebar-title">Appels d'offres <span>{tenders.length}</span></h3>
         <ul className="u-tender-list">
           {tenders.map((tender) => {
             const status = statusOf(tender, overviews[tender.id]);
             return (
               <li key={tender.id}>
-                <button type="button" className={tender.id === selectedId ? "is-selected" : ""} onClick={() => setSelectedId(tender.id)}>
+                <button type="button" className={view === "tenders" && tender.id === selectedId ? "is-selected" : ""} onClick={() => { setSelectedId(tender.id); setView("tenders"); }}>
                   <span className="u-tender-name">{tender.sourceFileName.replace(/\.pdf$/i, "")}</span>
                   <span className={`u-badge tone-${status.tone}`}>{status.label}</span>
                 </button>
@@ -97,7 +104,9 @@ export function UserApp() {
       </aside>
 
       <main className="u-main">
-        {selected ? (
+        {view === "profile" ? (
+          <CompanyProfile />
+        ) : selected ? (
           <TenderWorkspace key={selected.id} tender={selected} onChanged={refresh} />
         ) : (
           <section className="u-welcome">

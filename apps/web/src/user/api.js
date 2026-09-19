@@ -1,5 +1,7 @@
 export async function requestJson(url, options = {}) {
-  const response = await fetch(url, { headers: { "Content-Type": "application/json" }, ...options });
+  // A JSON content type without a body (DELETE) is refused by the API.
+  const headers = options.body ? { "Content-Type": "application/json" } : {};
+  const response = await fetch(url, { headers, ...options });
   const result = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(result.message || result.error || `Erreur ${response.status}`);
   return result;

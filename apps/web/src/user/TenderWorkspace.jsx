@@ -36,6 +36,7 @@ export function TenderWorkspace({ tender, onChanged }) {
   const [pipeline, setPipeline] = useState(null);
   const [requirements, setRequirements] = useState([]);
   const [qualification, setQualification] = useState(null);
+  const [unreadablePages, setUnreadablePages] = useState([]);
   const [tab, setTab] = useState("decision");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -44,15 +45,17 @@ export function TenderWorkspace({ tender, onChanged }) {
 
   const load = useCallback(async () => {
     try {
-      const [pipelineState, analysis, qualified] = await Promise.all([
+      const [pipelineState, analysis, qualified, pages] = await Promise.all([
         requestJson(`/api/tenders/${tender.id}/pipeline`),
         requestJson(`/api/tenders/${tender.id}/analysis`).catch(() => ({ requirements: [] })),
         requestJson(`/api/tenders/${tender.id}/qualification`).catch(() => ({ qualification: null })),
+        requestJson(`/api/tenders/${tender.id}/pages`).catch(() => ({ pages: [] })),
       ]);
       if (pipelineState.tenderId !== tender.id) return;
       setPipeline(pipelineState);
       setRequirements(analysis.requirements ?? []);
       setQualification(qualified.qualification ?? null);
+      setUnreadablePages((pages.pages ?? []).filter((page) => page.extractionMethod === "unreadable").map((page) => page.pageNumber));
     } catch (loadError) {
       setError(loadError.message);
     }
@@ -62,6 +65,7 @@ export function TenderWorkspace({ tender, onChanged }) {
     setPipeline(null);
     setRequirements([]);
     setQualification(null);
+    setUnreadablePages([]);
     setError("");
     setTab("decision");
     load();
@@ -165,6 +169,23 @@ export function TenderWorkspace({ tender, onChanged }) {
         </section>
       )}
       {error && <p className="u-error">{error}</p>}
+
+      {unreadablePages.length > 0 && (
+        <section className="u-card u-unreadable" role="status">
+          <h3>⚠️ {unreadablePages.length} page(s) n'ont pas pu être lues : {unreadablePages.join(", ")}</h3>
+          <p>
+            Le reste du document a été analysé. Aucune exigence n'a été tirée de ces pages : vérifiez-les vous-même,
+            ou déposez une version plus nette du document.
+          </p>
+          <div className="u-actions">
+            {unreadablePages.map((pageNumber) => (
+              <button key={pageNumber} type="button" className="u-page-link" onClick={() => setPageTarget({ sourcePage: pageNumber })}>
+                Voir la page {pageNumber}
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
 
       {(requirements.length > 0 || qualification) && (
         <>

@@ -21,7 +21,11 @@ function List({ title, hint, items, tone, onOpenPage, empty }) {
         <ul>
           {items.map((item, index) => (
             <li key={`${item.text ?? item.reason}-${index}`}>
-              <span>{item.text ?? item.reason}</span>
+              <span>
+                {item.text ?? item.reason}
+                {item.confidence !== undefined && <em className="u-confidence">Confiance de l'agent : {Math.round(item.confidence * 100)} %</em>}
+                {item.detail && <small className="u-detail">{item.detail}</small>}
+              </span>
               <PageLink requirement={item.requirement} onOpenPage={onOpenPage} />
             </li>
           ))}
@@ -66,6 +70,15 @@ export function DecisionView({ summary, onOpenPage }) {
         onOpenPage={onOpenPage}
         empty="Aucune action particulière détectée."
       />
+      {summary.toCheck.length > 0 && (
+        <List
+          title="À vérifier par vous"
+          hint="L'agent n'est pas sûr de ces points (confiance faible) : il vous laisse trancher en lisant la page indiquée."
+          items={summary.toCheck.slice(0, 8)}
+          tone="check"
+          onOpenPage={onOpenPage}
+        />
+      )}
       <List
         title="Risques sur la note technique"
         hint="Ils n'entraînent pas un No-Go à eux seuls, mais pèsent sur l'évaluation."

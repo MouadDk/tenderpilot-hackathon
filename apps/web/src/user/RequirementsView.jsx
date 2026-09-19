@@ -33,7 +33,10 @@ export function RequirementsView({ requirements, onOpenPage }) {
       <ul className="u-requirement-list">
         {shown.map((item) => (
           <li key={item.id} className={`sev-${item.severity}`}>
-            <span className={`u-sev sev-${item.severity}`}>{SEVERITY_LABELS[item.severity] ?? item.severity}</span>
+            <div className="u-sev-cell">
+              <span className={`u-sev sev-${item.severity}`}>{SEVERITY_LABELS[item.severity] ?? item.severity}</span>
+              {item.confidence < 0.8 && <span className="u-low">À vérifier · confiance {Math.round(item.confidence * 100)} %</span>}
+            </div>
             <div>
               <p>{item.statement}</p>
               <blockquote>« {item.sourceExcerpt} »</blockquote>
