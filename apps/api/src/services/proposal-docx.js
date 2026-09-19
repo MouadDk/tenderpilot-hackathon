@@ -104,6 +104,7 @@ export function buildProposalExportModel({
   generatedAt = new Date(),
   qualification = null,
   requirements = [],
+  finalVersion = null,
 }) {
   const ordered = [...sections].sort((left, right) => left.order - right.order);
   const unapproved = ordered.filter((section) => section.status !== "approved").length;
@@ -115,7 +116,9 @@ export function buildProposalExportModel({
     date: generatedAt.toLocaleDateString("fr-FR", { day: "2-digit", month: "long", year: "numeric" }),
     draftNotice: final
       ? null
-      : `Document de travail : ${unapproved} section(s) non validée(s), ${toComplete} point(s) à compléter, ${openBlocking} point(s) de conformité bloquant(s). Le mémoire n'a pas encore été validé.`,
+      : finalVersion
+        ? `Brouillon : état actuel du mémoire (${unapproved} section(s) non validée(s), ${toComplete} point(s) à compléter). La version finale n° ${finalVersion.version}, validée le ${new Date(finalVersion.approvedAt).toLocaleDateString("fr-FR")}, est téléchargeable séparément.`
+        : `Document de travail : ${unapproved} section(s) non validée(s), ${toComplete} point(s) à compléter, ${openBlocking} point(s) de conformité bloquant(s). Le mémoire n'a pas encore été validé.`,
     summary: buildProposalSummary({ qualification, requirements, sections: ordered }),
     sections: ordered.map((section, index) => ({
       heading: `${index + 1}. ${section.title}`,

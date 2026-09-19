@@ -1,23 +1,19 @@
 import { randomUUID } from "node:crypto";
 import {
+  findLatestProposalFinalVersion,
   findLatestQualification,
   findLatestWriterRun,
   findProposalByTender,
-  findProposalSection,
-  findLatestComplianceRun,
-  findTenderById,
-  getCompanyProfile,
-  listComplianceFindings,
+  findProposalSection,
+  findTenderById,
   listHumanRevisions,
-  listProposalSections,
-  listRequirements,
+  listProposalSections,
   saveHumanSectionEdit,
   setSectionStatus,
 } from "@tenderpilot/database";
-import { buildProposalExportModel, renderProposalDocx } from "./proposal-docx.js";
+import { renderProposalExport } from "./proposal-export.js";
 import { effectiveRun, liveQueueStatus, placeholdersIn } from "./run-state.js";
 import { enqueueOnce, httpError, jobState } from "./queue-jobs.js";
-import { evaluateApprovalGate } from "./compliance-gate.js";
 
 
 export function createProposalService({ pool, queue }) {
@@ -51,9 +47,10 @@ export function createProposalService({ pool, queue }) {
       const queueStatus = await liveQueueStatus(ownStatus, tenderId, pool);
       const currentRun = effectiveRun(run, queueStatus);
       if (!proposal) return { tenderId, queueStatus, run: currentRun, proposal: null, sections: [], revisions: [] };
-      const [sections, revisions] = await Promise.all([
+      const [sections, revisions, finalVersion] = await Promise.all([
         listProposalSections(proposal.id, pool),
         listHumanRevisions(proposal.id, pool),
+        findLatestProposalFinalVersion(tenderId, {}, pool),
       ]);
       const sectionStates = await Promise.all(sections.map((item) => jobState(queue, `regenerate-section-${item.id}`)));
       return {
@@ -63,6 +60,7 @@ export function createProposalService({ pool, queue }) {
         proposal,
         sections: sections.map((item, index) => ({ ...item, queueStatus: sectionStates[index] })),
         revisions,
+        finalVersion,
       };
     },
 
@@ -95,37 +93,17 @@ export function createProposalService({ pool, queue }) {
       return setSectionStatus(sectionId, "needs_review", pool);
     },
 
+    /** The current state, always marked as a draft. */
     async exportDocx(tenderId) {
-      const [tender, proposal, profile] = await Promise.all([
-        findTenderById(tenderId, pool),
-        findProposalByTender(tenderId, pool),
-        getCompanyProfile(pool),
-      ]);
-      if (!tender) throw httpError(404, "Tender not found");
-      if (!proposal) throw httpError(404, "No proposal has been written for this tender");
-      const [sections, findings, run, qualification, requirements] = await Promise.all([
-        listProposalSections(proposal.id, pool),
-        listComplianceFindings(proposal.id, pool),
-        findLatestComplianceRun(tenderId, pool),
-        findLatestQualification(tenderId, pool),
-        listRequirements(tenderId, pool),
-      ]);
-      if (!sections.length) throw httpError(409, "The proposal has no sections yet");
-      const gate = evaluateApprovalGate({ sections, findings, run });
-      const model = buildProposalExportModel({
-        final: proposal.status === "approved" && gate.canApprove,
-        openBlocking: gate.openBlocking,
-        proposal,
-        sections,
-        qualification,
-        requirements,
-        companyName: profile?.legalName ?? "Entreprise",
-        tenderLabel: `Appel d'offres ${tender.sourceFileName.replace(/\.pdf$/i, "")}`,
-      });
-      return {
-        buffer: await renderProposalDocx(model),
-        fileName: `memoire-technique-${tender.sourceFileName.replace(/\.pdf$/i, "")}.docx`,
-      };
+      const { buffer, fileName } = await renderProposalExport({ tenderId, pool, final: false });
+      return { buffer, fileName };
+    },
+
+    /** The frozen file of the latest "Valider le mémoire final". */
+    async finalDocx(tenderId) {
+      const version = await findLatestProposalFinalVersion(tenderId, { withFile: true }, pool);
+      if (!version) throw httpError(404, "Aucune version finale : validez d'abord le mémoire.");
+      return { buffer: version.docx, fileName: version.fileName };
     },
 
     async regenerateSection(sectionId, { instruction }) {

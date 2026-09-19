@@ -234,6 +234,16 @@ button:disabled { cursor: not-allowed; opacity: 0.5; }
   background: rgba(99, 102, 241, 0.3) !important;
   color: white !important;
 }
+/* The frozen, validated version: green, so it is never mistaken for the draft. */
+.external-link-btn.final-download {
+  background: rgba(16, 185, 129, 0.15) !important;
+  border-color: rgba(16, 185, 129, 0.45) !important;
+  color: #6ee7b7 !important;
+}
+.external-link-btn.final-download:hover {
+  background: rgba(16, 185, 129, 0.3) !important;
+  color: white !important;
+}
 .analyze-btn {
   padding: 0.55rem 0.9rem;
   background: linear-gradient(135deg, #0891b2, #4f46e5);

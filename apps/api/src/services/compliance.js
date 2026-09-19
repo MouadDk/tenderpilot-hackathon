@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import {
   findComplianceFinding,
   findLatestComplianceRun,
@@ -7,10 +8,12 @@ import {
   listProposalSections,
   setComplianceFindingStatus,
   setProposalStatus,
+  saveProposalFinalVersion,
 } from "@tenderpilot/database";
 import { evaluateApprovalGate } from "./compliance-gate.js";
 import { enqueueOnce, httpError, jobState } from "./queue-jobs.js";
 import { effectiveRun, liveQueueStatus } from "./run-state.js";
+import { renderProposalExport } from "./proposal-export.js";
 
 const FINDING_STATUSES = new Set(["open", "resolved", "accepted_risk"]);
 
@@ -69,6 +72,9 @@ export function createComplianceService({ pool, queue }) {
         });
       }
       await setProposalStatus(current.proposal.id, "approved", pool);
+      // Freeze the validated mémoire: later edits change the draft, never this version.
+      const { buffer, fileName } = await renderProposalExport({ tenderId, pool, final: true });
+      await saveProposalFinalVersion({ id: randomUUID(), proposalId: current.proposal.id, tenderId, fileName, docx: buffer }, pool);
       return state(tenderId);
     },
   };

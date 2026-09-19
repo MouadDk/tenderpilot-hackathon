@@ -153,3 +153,34 @@ test("an undated model explanation is never listed as an action before submissio
   }).summary;
   assert.deepEqual(summary.actions, []);
 });
+
+test("after a validation, the draft points to the frozen final version", () => {
+  const model = buildProposalExportModel({
+    proposal: { title: "Mémoire" },
+    sections,
+    finalVersion: { version: 2, approvedAt: "2026-09-19T18:00:00.000Z" },
+    companyName: "ATLAS",
+    tenderLabel: "AO",
+  });
+  assert.match(model.draftNotice, /^Brouillon : état actuel du mémoire/);
+  assert.match(model.draftNotice, /version finale n° 2, validée le 19\/09\/2026, est téléchargeable séparément/);
+});
+
+test("GET final.docx downloads the frozen version, and says so when there is none", async (context) => {
+  const buffer = Buffer.from("PK final");
+  const app = buildApp({
+    logger: false,
+    proposalService: {
+      async finalDocx(id) {
+        if (id === "11111111-1111-4111-8111-111111111111") return { buffer, fileName: "memoire-technique-AO-FINAL.docx" };
+        throw Object.assign(new Error("Aucune version finale : validez d'abord le mémoire."), { statusCode: 404 });
+      },
+    },
+  });
+  context.after(() => app.close());
+  const found = await app.inject({ method: "GET", url: "/tenders/11111111-1111-4111-8111-111111111111/proposal/final.docx" });
+  assert.equal(found.statusCode, 200);
+  assert.match(found.headers["content-disposition"], /memoire-technique-AO-FINAL\.docx/);
+  const missing = await app.inject({ method: "GET", url: "/tenders/22222222-2222-4222-8222-222222222222/proposal/final.docx" });
+  assert.equal(missing.statusCode, 404);
+});

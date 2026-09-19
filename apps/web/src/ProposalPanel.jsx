@@ -283,7 +283,22 @@ export function ProposalPanel({ tenderId, decision, requirements, onOpenPage }) 
             {busy ? "Rédaction en cours…" : sections.length ? "Régénérer le mémoire" : "Générer le mémoire technique"}
           </button>
           {sections.length > 0 && (
-            <a className="external-link-btn" href={`/api/tenders/${tenderId}/proposal/export.docx`}>Télécharger en DOCX</a>
+            <a
+              className="external-link-btn"
+              href={`/api/tenders/${tenderId}/proposal/export.docx`}
+              title="État actuel du mémoire, marqué « Document de travail »."
+            >
+              Télécharger le brouillon (DOCX)
+            </a>
+          )}
+          {data?.finalVersion && (
+            <a
+              className="external-link-btn final-download"
+              href={`/api/tenders/${tenderId}/proposal/final.docx`}
+              title="Version figée au moment de la validation : elle ne change plus, même si une section est modifiée ensuite."
+            >
+              Version finale n° {data.finalVersion.version} — validée le {new Date(data.finalVersion.approvedAt).toLocaleDateString("fr-FR")} (DOCX)
+            </a>
           )}
         </div>
       </div>

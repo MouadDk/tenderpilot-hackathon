@@ -33,6 +33,14 @@ export default async function proposalRoutes(fastify, options) {
     return reply.send(buffer);
   });
 
+  fastify.get("/tenders/:id/proposal/final.docx", async (request, reply) => {
+    if (!validId(request.params.id)) return reply.code(400).send({ error: "Invalid tender ID" });
+    const { buffer, fileName } = await service.finalDocx(request.params.id);
+    reply.header("Content-Type", "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+    reply.header("Content-Disposition", `attachment; filename="${fileName.replaceAll('"', "")}"`);
+    return reply.send(buffer);
+  });
+
   fastify.patch("/proposal-sections/:id", async (request, reply) => {
     if (!validId(request.params.id)) return reply.code(400).send({ error: "Invalid section ID" });
     const content = request.body?.content?.trim();

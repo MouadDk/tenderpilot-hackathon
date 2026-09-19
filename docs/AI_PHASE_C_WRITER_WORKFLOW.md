@@ -101,7 +101,10 @@ The organizers expect "a solid draft, 4 to 6 pages, sourced, honest about what i
   - what the team must complete (the section markers, without brackets);
   - the actions before submission: dated attestations to renew ("attestation CNSS expirée le 24/04/2026, à renouveler avant la date limite du 04/11/2026"), certificates to attach, completion certificates to request from clients, the sworn statement to sign.
 - **Explicit gaps.** A marker says exactly what is missing ("aucune référence dans le secteur santé, 2 références exigées"). A duration or quantity taken from the tender ("28 jours", "37 unités") is a commitment, never a missing item: the validator refuses it.
-- **Draft or final.** The "Document de travail" notice disappears only after "Valider le mémoire final", once every section is approved and no blocking compliance point is open.
+- **Draft and final are two separate files.**
+  - "Télécharger le brouillon" always renders the current state, marked "Document de travail" (or, after a validation, "Brouillon : état actuel… La version finale n° N, validée le …, est téléchargeable séparément").
+  - "Valider le mémoire final" is refused until every section is approved, the compliance review is up to date and no blocking point is open. When it succeeds, the Word file is rendered once without the notice and **frozen** in `proposal_final_versions` (v1, v2, …).
+  - "Version finale n° N — validée le …" downloads that frozen file (`GET /tenders/:id/proposal/final.docx`). Editing a section afterwards changes the draft only; validating again creates the next version.
 - **Sources.** A compact appendix lists, per section, the references, CVs and past proposals cited.
 
 ## How to test locally

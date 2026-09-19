@@ -279,3 +279,37 @@ export async function findLatestWriterRun(tenderId, pool = getPool()) {
   );
   return mapWriterRun(result.rows[0]);
 }
+
+function mapFinalVersion(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    proposalId: row.proposal_id,
+    tenderId: row.tender_id,
+    version: row.version,
+    fileName: row.file_name,
+    approvedAt: row.approved_at.toISOString(),
+    ...(row.docx ? { docx: row.docx } : {}),
+  };
+}
+
+/** Freezes a validated mémoire as the next final version (v1, v2, …). */
+export async function saveProposalFinalVersion({ id, proposalId, tenderId, fileName, docx }, pool = getPool()) {
+  const result = await pool.query(
+    `INSERT INTO proposal_final_versions (id, proposal_id, tender_id, version, file_name, docx)
+     VALUES ($1, $2, $3, (SELECT COALESCE(MAX(version), 0) + 1 FROM proposal_final_versions WHERE proposal_id = $2), $4, $5)
+     RETURNING id, proposal_id, tender_id, version, file_name, approved_at`,
+    [id, proposalId, tenderId, fileName, docx],
+  );
+  return mapFinalVersion(result.rows[0]);
+}
+
+/** Latest frozen final version of a tender's mémoire; the file itself only when asked. */
+export async function findLatestProposalFinalVersion(tenderId, { withFile = false } = {}, pool = getPool()) {
+  const result = await pool.query(
+    `SELECT id, proposal_id, tender_id, version, file_name, approved_at${withFile ? ", docx" : ""}
+     FROM proposal_final_versions WHERE tender_id = $1 ORDER BY version DESC LIMIT 1`,
+    [tenderId],
+  );
+  return mapFinalVersion(result.rows[0]);
+}
