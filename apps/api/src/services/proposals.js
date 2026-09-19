@@ -10,6 +10,7 @@ import {
   listComplianceFindings,
   listHumanRevisions,
   listProposalSections,
+  listRequirements,
   saveHumanSectionEdit,
   setSectionStatus,
 } from "@tenderpilot/database";
@@ -101,10 +102,12 @@ export function createProposalService({ pool, queue }) {
       ]);
       if (!tender) throw httpError(404, "Tender not found");
       if (!proposal) throw httpError(404, "No proposal has been written for this tender");
-      const [sections, findings, run] = await Promise.all([
+      const [sections, findings, run, qualification, requirements] = await Promise.all([
         listProposalSections(proposal.id, pool),
         listComplianceFindings(proposal.id, pool),
         findLatestComplianceRun(tenderId, pool),
+        findLatestQualification(tenderId, pool),
+        listRequirements(tenderId, pool),
       ]);
       if (!sections.length) throw httpError(409, "The proposal has no sections yet");
       const gate = evaluateApprovalGate({ sections, findings, run });
@@ -113,6 +116,8 @@ export function createProposalService({ pool, queue }) {
         openBlocking: gate.openBlocking,
         proposal,
         sections,
+        qualification,
+        requirements,
         companyName: profile?.legalName ?? "Entreprise",
         tenderLabel: `Appel d'offres ${tender.sourceFileName.replace(/\.pdf$/i, "")}`,
       });

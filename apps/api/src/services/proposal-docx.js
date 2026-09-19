@@ -10,13 +10,101 @@ import {
 } from "docx";
 
 const PLACEHOLDER = /(\[À COMPLÉTER[^\]]*\])/i;
+const SUMMARY_LIMIT = 8;
+const DECISION_LABELS = { go: "GO", no_go: "NO-GO", needs_review: "À REVOIR" };
+// Only the dated document checks become actions; other explanations stay in the analysis screen.
+const DATED_LINE = /(expirée|délivrée) le \d{2}\/\d{2}\/\d{4}/;
+
+function shorten(text, max) {
+  const clean = String(text ?? "").replace(/\s+/g, " ").trim();
+  return clean.length > max ? `${clean.slice(0, max - 1).trimEnd()}…` : clean;
+}
+
+function unique(items) {
+  return [...new Set(items.map((item) => item.trim()).filter(Boolean))];
+}
+
+function limited(items) {
+  return items.length > SUMMARY_LIMIT
+    ? [...items.slice(0, SUMMARY_LIMIT), `… et ${items.length - SUMMARY_LIMIT} autre(s) point(s) dans les sections.`]
+    : items;
+}
+
+/** Dated renewal lines, without the explanation meant for the analysis screen. */
+function vigilanceLines(reason) {
+  const body = reason.includes(" — ") ? reason.split(" — ").slice(1).join(" — ") : reason;
+  return body
+    .split(" ; ")
+    .map((line) => line.replace(/\s*[:(]\s*(?:point de vigilance|pas un motif)[^;]*$/i, "").replace(/\.$/, "").trim());
+}
+
+/** "[À COMPLÉTER : x]" → "x": the summary lists what is missing, not the marker. */
+function missingItemText(item) {
+  return item.replace(/^\s*\[?\s*À COMPLÉTER\s*:\s*/i, "").replace(/\]\s*$/, "").trim();
+}
+
+/** The decision in one sentence for the reader: no internal counters. */
+function headlineOf(qualification, blockerCount) {
+  if (qualification.decision === "go") return "les conditions de participation vérifiables sont remplies.";
+  if (qualification.decision === "no_go") return `${blockerCount} condition(s) éliminatoire(s) non remplie(s) : l'offre serait rejetée en l'état.`;
+  return "des conditions de participation restent à vérifier par l'équipe.";
+}
+
+function capitalize(text) {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/**
+ * The first-page summary: what the reader must know in ten seconds. Every line comes
+ * from the Qualifier or the sections; nothing is written here that the analysis did not find.
+ */
+export function buildProposalSummary({ qualification, requirements = [], sections = [] }) {
+  if (!qualification) return null;
+  const requirementsById = new Map(requirements.map((item) => [item.id, item]));
+  const matchesById = new Map(qualification.evidenceMatches.map((item) => [item.requirementId, item]));
+  const blockers = qualification.blockerRequirementIds.map((id) => {
+    const requirement = requirementsById.get(id);
+    const reason = matchesById.get(id)?.reason ?? requirement?.statement;
+    if (!reason) return null;
+    return `${shorten(reason, 240)}${requirement ? ` (avis, page ${requirement.sourcePage})` : ""}`;
+  }).filter(Boolean);
+  const toComplete = unique(sections.flatMap((section) => (section.missingItems ?? []).map(missingItemText)));
+  const listedActions = qualification.evidenceMatches.flatMap((match) => [
+    ...(match.matchedValue?.submissionActions ?? []),
+    ...(match.requirementNature === "submission_document" && match.status === "not_satisfied" ? vigilanceLines(match.reason) : []),
+  ].filter((line) => match.matchedValue?.submissionActions?.includes(line) || DATED_LINE.test(line)));
+  // The sworn statement is often required twice (alone and in the dossier list): one action.
+  const declaration = listedActions.some((line) => /déclaration sur l.honneur/i.test(line))
+    ? []
+    : qualification.evidenceMatches.filter((match) => match.matchedValue?.submissionAction).map((match) => match.reason);
+  const actions = unique([...listedActions, ...declaration].map((line) => shorten(capitalize(line), 200)));
+  return {
+    decision: DECISION_LABELS[qualification.decision] ?? qualification.decision,
+    isGo: qualification.decision === "go",
+    headline: headlineOf(qualification, blockers.length),
+    blockers,
+    toComplete: limited(toComplete),
+    toCompleteCount: toComplete.length,
+    actions: limited(actions),
+  };
+}
 
 /**
  * Builds the exported content as plain data: professional proposal text only, with no
  * database identifiers, scores, or validator internals. Kept separate from rendering
  * so it can be tested without opening a .docx file.
  */
-export function buildProposalExportModel({ proposal, sections, companyName, tenderLabel, final = false, openBlocking = 0, generatedAt = new Date() }) {
+export function buildProposalExportModel({
+  proposal,
+  sections,
+  companyName,
+  tenderLabel,
+  final = false,
+  openBlocking = 0,
+  generatedAt = new Date(),
+  qualification = null,
+  requirements = [],
+}) {
   const ordered = [...sections].sort((left, right) => left.order - right.order);
   const unapproved = ordered.filter((section) => section.status !== "approved").length;
   const toComplete = ordered.reduce((total, section) => total + section.missingItems.length, 0);
@@ -28,6 +116,7 @@ export function buildProposalExportModel({ proposal, sections, companyName, tend
     draftNotice: final
       ? null
       : `Document de travail : ${unapproved} section(s) non validée(s), ${toComplete} point(s) à compléter, ${openBlocking} point(s) de conformité bloquant(s). Le mémoire n'a pas encore été validé.`,
+    summary: buildProposalSummary({ qualification, requirements, sections: ordered }),
     sections: ordered.map((section, index) => ({
       heading: `${index + 1}. ${section.title}`,
       paragraphs: section.content.split(/\n{2,}/).map((paragraph) => paragraph.trim()).filter(Boolean),
@@ -47,6 +136,35 @@ function textRuns(paragraph) {
     : new TextRun({ text: part })));
 }
 
+function summaryList(title, items, { color, highlight } = {}) {
+  if (!items.length) return [];
+  return [
+    new Paragraph({ spacing: { before: 140, after: 60 }, children: [new TextRun({ text: title, bold: true, color })] }),
+    ...items.map((item) => new Paragraph({
+      bullet: { level: 0 },
+      spacing: { after: 40 },
+      children: [new TextRun({ text: item, size: 20, highlight })],
+    })),
+  ];
+}
+
+function summaryParagraphs(summary) {
+  return [
+    new Paragraph({ text: "Synthèse de l'analyse", heading: HeadingLevel.HEADING_1, spacing: { before: 120, after: 120 } }),
+    new Paragraph({
+      spacing: { after: 80 },
+      children: [
+        new TextRun({ text: "Décision Go / No-Go : ", bold: true }),
+        new TextRun({ text: summary.decision, bold: true, color: summary.isGo ? "15803D" : "B91C1C" }),
+        new TextRun({ text: ` — ${summary.headline}` }),
+      ],
+    }),
+    ...summaryList("Points bloquants", summary.blockers, { color: "B91C1C" }),
+    ...summaryList(`À compléter par l'équipe (${summary.toCompleteCount})`, summary.toComplete, { color: "92400E", highlight: "yellow" }),
+    ...summaryList("Actions avant le dépôt", summary.actions, { color: "1D4ED8" }),
+  ];
+}
+
 export async function renderProposalDocx(model) {
   const children = [
     new Paragraph({ text: model.title, heading: HeadingLevel.TITLE, alignment: AlignmentType.CENTER }),
@@ -57,28 +175,35 @@ export async function renderProposalDocx(model) {
     }),
     new Paragraph({
       alignment: AlignmentType.CENTER,
-      spacing: { after: 400 },
+      spacing: { after: 240 },
       children: [new TextRun({ text: `${model.tenderLabel} — ${model.date}`, color: "555555" })],
     }),
   ];
   if (model.draftNotice) {
     children.push(new Paragraph({
       alignment: AlignmentType.CENTER,
-      spacing: { after: 400 },
+      spacing: { after: 240 },
       children: [new TextRun({ text: model.draftNotice, italics: true, color: "B45309" })],
     }));
   }
+  if (model.summary) children.push(...summaryParagraphs(model.summary));
   for (const section of model.sections) {
-    children.push(new Paragraph({ text: section.heading, heading: HeadingLevel.HEADING_1, spacing: { before: 360, after: 160 } }));
+    children.push(new Paragraph({ text: section.heading, heading: HeadingLevel.HEADING_1, spacing: { before: 320, after: 140 } }));
     for (const paragraph of section.paragraphs) {
-      children.push(new Paragraph({ children: textRuns(paragraph), spacing: { after: 160 }, alignment: AlignmentType.JUSTIFIED }));
+      children.push(new Paragraph({ children: textRuns(paragraph), spacing: { after: 140 }, alignment: AlignmentType.JUSTIFIED }));
     }
   }
   if (model.appendix.length) {
-    children.push(new Paragraph({ text: "Annexe — Éléments de preuve cités", heading: HeadingLevel.HEADING_1, pageBreakBefore: true }));
+    // Compact: one line per section, so the sources stay visible without adding pages.
+    children.push(new Paragraph({ text: "Annexe — Sources citées", heading: HeadingLevel.HEADING_1, spacing: { before: 320, after: 120 } }));
     for (const entry of model.appendix) {
-      children.push(new Paragraph({ text: entry.heading, heading: HeadingLevel.HEADING_2, spacing: { before: 200 } }));
-      for (const source of entry.sources) children.push(new Paragraph({ text: source, bullet: { level: 0 } }));
+      children.push(new Paragraph({
+        spacing: { after: 80 },
+        children: [
+          new TextRun({ text: `${entry.heading} : `, bold: true, size: 18 }),
+          new TextRun({ text: entry.sources.join(" ; "), size: 18, color: "444444" }),
+        ],
+      }));
     }
   }
 

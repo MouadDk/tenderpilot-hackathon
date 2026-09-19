@@ -92,6 +92,18 @@ The **Mémoire technique** tab (available once the tender is qualified) shows ev
 
 `GET /tenders/:id/proposal/export.docx` produces a Word document built with the `docx` library: title, company, tender, the numbered sections, highlighted `[À COMPLÉTER]` markers, and an appendix of the evidence cited. A draft notice lists the sections not yet approved. Database identifiers, scores, and validator details are never exported; they stay in the application.
 
+The organizers expect "a solid draft, 4 to 6 pages, sourced, honest about what is missing". The export follows that:
+
+- **Length.** Each section has a word budget (about 1,300 words in total). The validator sends a section that exceeds its budget by more than 25 % back for one shorter version. Measured on AO-2026-001, 002 and 005: 4.7 to 5.0 pages, summary included (6.5 to 7 pages before).
+- **First-page summary** ("Synthèse de l'analyse"), built only from what the agents found:
+  - the Go / No-Go decision in one sentence;
+  - the blockers, with their page in the tender;
+  - what the team must complete (the section markers, without brackets);
+  - the actions before submission: dated attestations to renew ("attestation CNSS expirée le 24/04/2026, à renouveler avant la date limite du 04/11/2026"), certificates to attach, completion certificates to request from clients, the sworn statement to sign.
+- **Explicit gaps.** A marker says exactly what is missing ("aucune référence dans le secteur santé, 2 références exigées"). A duration or quantity taken from the tender ("28 jours", "37 unités") is a commitment, never a missing item: the validator refuses it.
+- **Draft or final.** The "Document de travail" notice disappears only after "Valider le mémoire final", once every section is approved and no blocking compliance point is open.
+- **Sources.** A compact appendix lists, per section, the references, CVs and past proposals cited.
+
 ## How to test locally
 
 ```powershell

@@ -67,3 +67,89 @@ test("GET export.docx downloads the proposal as a Word file", async (context) =>
   assert.match(response.headers["content-type"], /wordprocessingml/);
   assert.match(response.headers["content-disposition"], /memoire-technique-AO-2026-004\.docx/);
 });
+
+const qualification = {
+  decision: "no_go",
+  summary: "1 critère(s) d'éligibilité éliminatoire(s) non satisfait(s). L'opportunité est No-Go.",
+  blockerRequirementIds: ["req-pm"],
+  evidenceMatches: [
+    {
+      requirementId: "req-pm", status: "not_satisfied", requirementNature: "eligibility",
+      reason: "Chef de projet : le CPS exige au moins 13 ans d'expérience, le meilleur CV (C.Y.) en a 12.",
+    },
+    {
+      requirementId: "req-cnss", status: "not_satisfied", requirementNature: "submission_document",
+      reason: "Dossier administratif : pièces à renouveler avant le dépôt — attestation-cnss expirée le 24/04/2026, à renouveler avant la date limite du 14/07/2026 : point de vigilance, pas un motif de No-Go. ; attestation-fiscale expirée le 18/08/2026, à renouveler avant la date limite du 14/07/2026 : point de vigilance, pas un motif de No-Go.",
+    },
+    {
+      requirementId: "req-refs", status: "satisfied", requirementNature: "eligibility",
+      reason: "4 référence(s) dans le secteur éducation.",
+      matchedValue: { submissionActions: ["demander l'attestation de bonne exécution des références Agence Nationale des Ports et CNSS"] },
+    },
+  ],
+};
+
+test("the first page sums up the decision, blockers, gaps and actions before submission", () => {
+  const model = buildProposalExportModel({
+    proposal: { title: "Mémoire" },
+    sections,
+    qualification,
+    requirements: [{ id: "req-pm", sourcePage: 5, statement: "Affecter un chef de projet…" }],
+    companyName: "ATLAS",
+    tenderLabel: "Appel d'offres AO-2026-007",
+  });
+  assert.equal(model.summary.decision, "NO-GO");
+  assert.equal(model.summary.headline, "1 condition(s) éliminatoire(s) non remplie(s) : l'offre serait rejetée en l'état.");
+  assert.equal(model.summary.isGo, false);
+  assert.deepEqual(model.summary.blockers, ["Chef de projet : le CPS exige au moins 13 ans d'expérience, le meilleur CV (C.Y.) en a 12. (avis, page 5)"]);
+  assert.deepEqual(model.summary.toComplete, ["1 ingénieur de développement supplémentaire"]);
+  assert.deepEqual(model.summary.actions, [
+    "Attestation-cnss expirée le 24/04/2026, à renouveler avant la date limite du 14/07/2026",
+    "Attestation-fiscale expirée le 18/08/2026, à renouveler avant la date limite du 14/07/2026",
+    "Demander l'attestation de bonne exécution des références Agence Nationale des Ports et CNSS",
+  ]);
+  assert.doesNotMatch(JSON.stringify(model.summary), /req-|REF-|CV-\d/);
+});
+
+test("without a qualification there is no summary, and the document still renders", async () => {
+  const model = buildProposalExportModel({ proposal: { title: "Mémoire" }, sections, companyName: "ATLAS", tenderLabel: "AO" });
+  assert.equal(model.summary, null);
+  const withSummary = buildProposalExportModel({ proposal: { title: "Mémoire" }, sections, qualification, companyName: "ATLAS", tenderLabel: "AO" });
+  const buffer = await renderProposalDocx(withSummary);
+  assert.equal(buffer.subarray(0, 2).toString(), "PK");
+});
+
+test("the summary lists missing items without markers and the sworn statement once", () => {
+  const summary = buildProposalExportModel({
+    proposal: { title: "Mémoire" },
+    sections: [{ ...sections[0], missingItems: ["[À COMPLÉTER : aucune référence dans le secteur santé]", "1 ingénieur de développement supplémentaire"] }],
+    qualification: {
+      decision: "go",
+      summary: "Les critères sont satisfaits. 40 action(s) restent à traiter avant le dépôt.",
+      blockerRequirementIds: [],
+      evidenceMatches: [
+        { requirementId: "a", status: "needs_review", requirementNature: "submission_document", reason: "La déclaration sur l'honneur doit être générée, datée et signée.", matchedValue: { submissionAction: "generate_sign_and_attach" } },
+        { requirementId: "b", status: "needs_review", requirementNature: "submission_document", reason: "Dossier", matchedValue: { submissionActions: ["générer et signer la déclaration sur l'honneur"] } },
+      ],
+    },
+    companyName: "ATLAS",
+    tenderLabel: "AO",
+  }).summary;
+  assert.equal(summary.headline, "les conditions de participation vérifiables sont remplies.");
+  assert.deepEqual(summary.toComplete, ["aucune référence dans le secteur santé", "1 ingénieur de développement supplémentaire"]);
+  assert.deepEqual(summary.actions, ["Générer et signer la déclaration sur l'honneur"]);
+});
+
+test("an undated model explanation is never listed as an action before submission", () => {
+  const summary = buildProposalExportModel({
+    proposal: { title: "Mémoire" },
+    sections,
+    qualification: {
+      decision: "go", summary: "", blockerRequirementIds: [],
+      evidenceMatches: [{ requirementId: "x", status: "not_satisfied", requirementNature: "submission_document", reason: "Les preuves montrent des mémoires techniques mais pas de planning." }],
+    },
+    companyName: "ATLAS",
+    tenderLabel: "AO",
+  }).summary;
+  assert.deepEqual(summary.actions, []);
+});
