@@ -4,6 +4,25 @@ function required(env, name) {
   return value;
 }
 
+const REQUIRED_AI_VARIABLES = [
+  "LLM_URL",
+  "LLM_API_KEY",
+  "LLM_MODEL",
+  "EMBEDDING_MODEL",
+  "AZURE_OPENAI_API_KEY",
+  "AZURE_OPENAI_ENDPOINT",
+  "AZURE_OPENAI_API_VERSION",
+  "AZURE_OPENAI_DEPLOYMENT_NAME",
+];
+
+/** Names (never values) of the AI variables still empty in .env, for the health check. */
+export function missingAiConfiguration(env = process.env) {
+  return REQUIRED_AI_VARIABLES.filter((name) => {
+    if (name === "LLM_URL") return !env.LLM_URL?.trim() && !env.LLM_BASE_URL?.trim();
+    return !env[name]?.trim();
+  });
+}
+
 export function getAiConfig(env = process.env) {
   const embeddingDimensions = Number(env.EMBEDDING_DIMENSIONS || 512);
   const azureMaxTokens = Number(env.AZURE_OPENAI_MAX_TOKENS || 16384);

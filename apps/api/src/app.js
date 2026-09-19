@@ -20,6 +20,7 @@ import pipelineRoutes from "./routes/pipeline.js";
 export function buildApp(options = {}) {
   const {
     healthChecks = { postgres: async () => {}, redis: async () => {}, ocr: async () => {} },
+    aiConfiguration = undefined,
     tenderService = null,
     companyService = null,
     analysisService = null,
@@ -45,7 +46,7 @@ export function buildApp(options = {}) {
     },
   });
 
-  app.register(healthRoutes, { checks: healthChecks });
+  app.register(healthRoutes, { checks: healthChecks, aiConfiguration });
   if (tenderService) app.register(tenderRoutes, { service: tenderService });
   if (companyService) app.register(companyRoutes, { service: companyService });
   if (analysisService) app.register(analysisRoutes, { service: analysisService });

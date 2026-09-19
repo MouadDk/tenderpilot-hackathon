@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import ReactDOM from "react-dom/client";
+import { AiConfigBanner } from "./AiConfigBanner.jsx";
 import App from "./App.jsx";
 import { UserApp } from "./user/UserApp.jsx";
 import "./index.css";
@@ -47,6 +48,7 @@ function Root() {
           Mode développeur
         </button>
       </div>
+      <AiConfigBanner />
       {mode === "dev" ? <App /> : <UserApp />}
     </>
   );

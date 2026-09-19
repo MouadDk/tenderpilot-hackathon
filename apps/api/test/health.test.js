@@ -48,3 +48,11 @@ test("GET /health has safe defaults for local app tests", async (context) => {
     ocr: "ok",
   });
 });
+
+test("GET /health names the empty AI variables without failing the health check", async (context) => {
+  const app = buildApp({ logger: false, aiConfiguration: () => ["LLM_API_KEY", "AZURE_OPENAI_API_KEY"] });
+  context.after(() => app.close());
+  const response = await app.inject({ method: "GET", url: "/health" });
+  assert.equal(response.statusCode, 200);
+  assert.deepEqual(JSON.parse(response.payload).ai, { status: "missing", missing: ["LLM_API_KEY", "AZURE_OPENAI_API_KEY"] });
+});
