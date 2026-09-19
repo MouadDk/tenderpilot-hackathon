@@ -71,7 +71,7 @@ The focused tests cover:
 - profile-declared certifications accepted with an "attach certificate" action;
 - reference counts filtered by sector, recency, and completion certificate (singular or plural wording);
 - participation conditions staying eliminatory whatever severity the Extractor chose;
-- project-manager experience reported as a scored staffing risk;
+- a project manager below the CPS minimum experience as an eligibility blocker (reported once, even when the CPS states it twice); other profiles stay a staffing risk;
 - the scoring-grid threshold (for example 60/85) reported as a risk;
 - composite administrative dossiers requiring every listed document;
 - absent named certifications;
@@ -98,17 +98,18 @@ Then open `http://localhost:5173`:
 6. Confirm every row has a status, nature, reason, confidence, action badge when needed, and company source IDs when evidence exists.
 7. Click **Tender page N** and verify the original cited passage opens.
 
-### Dataset check: 6 Go / 4 No-Go
+### Dataset check: 5 Go / 5 No-Go
 
-The organizer dataset states that 6 of the 10 tenders are Go and 4 are No-Go. Re-qualifying all ten tenders gives exactly that split, and every No-Go cites the right participation condition:
+The dataset README states 6 Go / 4 No-Go. The organizers then answered on Discord that a project manager below the CPS minimum is a strict threshold ("12 < 13, l'exigence n'est pas remplie… la décision attendue reste No-Go"), and that expired attestations are vigilance points, not blockers. With that rule, AO-2026-007 (13 years required, best project-manager CV 12) becomes No-Go. Re-qualifying all ten tenders gives:
 
 | Tender | Decision | Blocker |
 | --- | --- | --- |
 | AO-2026-001 | No-Go | 4 education references with completion certificates required; the company has 2 (REF-02, REF-14) |
 | AO-2026-002 | No-Go | ISO 22301:2019 not held |
-| AO-2026-008 | No-Go | ISO 45001:2018 not held |
+| AO-2026-007 | No-Go | Project manager: 13 years required, best CV (C.Y.) has 12 |
+| AO-2026-008 | No-Go | ISO 45001:2018 not held; project manager: 14 years required, best CV has 12 |
 | AO-2026-010 | No-Go | ISO 45001:2018 not held |
-| AO-2026-003, 004, 005, 006, 007, 009 | Go | none |
+| AO-2026-003, 004, 005, 006, 009 | Go | none (attestations to renew are listed as vigilance points with their dates) |
 
 No tender identifier is hard-coded; the split comes only from the generic rules.
 

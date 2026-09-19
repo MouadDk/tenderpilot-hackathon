@@ -71,6 +71,14 @@ export function classifyRequirementNature(requirement) {
   return requirement.severity === "optional" ? "informational" : "scored_technical";
 }
 
+/**
+ * The nature used for the decision: a project manager below the CPS minimum rejects
+ * the offer, so that evidence turns the requirement into an eligibility condition.
+ */
+export function requirementNatureFor(requirement, evidence) {
+  return evidence?.matchedValue?.projectManagerGap ? "eligibility" : classifyRequirementNature(requirement);
+}
+
 function parseFrenchNumber(raw) {
   const compact = raw.replace(/\s/g, "").replace(/\.(?=\d{3}(?:\D|$))/g, "").replace(",", ".");
   const value = Number(compact);
@@ -145,6 +153,12 @@ const DOCUMENT_RULES = [
   { pattern: /declaration sur l honneur/, type: "declaration_on_honour", label: "déclaration sur l'honneur" },
 ];
 
+/** 2026-08-12 → 12/08/2026 */
+function frenchDate(isoDate) {
+  const [year, month, day] = String(isoDate).slice(0, 10).split("-");
+  return day && month && year ? `${day}/${month}/${year}` : String(isoDate);
+}
+
 function evaluateDocumentDates(document, submissionDate, { requireValidity = false, requireRecent = false } = {}) {
   if (!submissionDate) {
     return requireValidity || requireRecent
@@ -154,13 +168,13 @@ function evaluateDocumentDates(document, submissionDate, { requireValidity = fal
   if (document.issuedAt && document.issuedAt > submissionDate) {
     return {
       status: "not_satisfied",
-      reason: `${document.title} a été délivrée le ${document.issuedAt}, après la date limite ${submissionDate}. Action: produire une pièce valide à la date de dépôt.`,
+      reason: `${document.title} délivrée le ${frenchDate(document.issuedAt)}, après la date limite du ${frenchDate(submissionDate)} : point de vigilance, produire une pièce valide à la date de dépôt (pas un motif de No-Go).`,
     };
   }
   if (document.expiresAt && document.expiresAt < submissionDate) {
     return {
       status: "not_satisfied",
-      reason: `${document.title} expire le ${document.expiresAt}, avant la date limite ${submissionDate}. Action: renouveler la pièce avant le dépôt.`,
+      reason: `${document.title} expirée le ${frenchDate(document.expiresAt)}, à renouveler avant la date limite du ${frenchDate(submissionDate)} : point de vigilance, pas un motif de No-Go.`,
     };
   }
   if ((requireValidity || requireRecent) && !document.issuedAt) {
@@ -175,7 +189,7 @@ function evaluateDocumentDates(document, submissionDate, { requireValidity = fal
     if (issued.toISOString().slice(0, 10) < submissionDate) {
       return {
         status: "not_satisfied",
-        reason: `${document.title}, délivrée le ${document.issuedAt}, a plus de trois mois à la date limite ${submissionDate}. Action: renouveler la pièce avant le dépôt.`,
+        reason: `${document.title} délivrée le ${frenchDate(document.issuedAt)} : elle aura plus de trois mois à la date limite du ${frenchDate(submissionDate)}, à renouveler avant le dépôt (point de vigilance, pas un motif de No-Go).`,
       };
     }
   }
@@ -218,7 +232,7 @@ function evaluateDocument(requirement, documents, submissionDate) {
       status,
       sources,
       hardFailures.length
-        ? `Dossier administratif incomplet ou invalide: ${hardFailures.join("; ")}.`
+        ? `${missing.length ? "Dossier administratif incomplet" : "Dossier administratif : pièces à renouveler avant le dépôt"} — ${hardFailures.join(" ; ")}`
         : reviews.length
           ? `La validité de certaines pièces doit être revue: ${reviews.join("; ")}.`
           : actions.length
@@ -389,20 +403,46 @@ export function planStaffing(composition, team) {
   });
 }
 
+/**
+ * The CPS minimum experience of the project manager is a strict threshold: below it
+ * the offer is rejected (organizer's answer), so the gap is a blocker, not a score risk.
+ * Other profiles stay a risk on the technical score.
+ */
+function projectManagerGap(role, minimumYears, team) {
+  if (!normalize(role).includes("chef de projet")) return null;
+  const best = team
+    .filter((member) => normalize(member.role).includes("chef de projet"))
+    .sort((left, right) => right.yearsExperience - left.yearsExperience)[0];
+  if (best && best.yearsExperience >= minimumYears) return null;
+  const gap = best ? minimumYears - best.yearsExperience : null;
+  return {
+    minimumYears,
+    bestYears: best?.yearsExperience ?? null,
+    reason: best
+      ? `Chef de projet : le CPS exige au moins ${minimumYears} ans d'expérience, le meilleur CV (${best.initials ?? best.id}) en a ${best.yearsExperience}. Écart de ${gap} ${gap > 1 ? "ans" : "an"} : seuil strict, l'offre serait rejetée. Voir si un autre profil peut être proposé.`
+      : `Chef de projet : le CPS exige au moins ${minimumYears} ans d'expérience et aucun CV de chef de projet n'est disponible.`,
+  };
+}
+
 function evaluateTeamComposition(requirement, team) {
   const composition = parseTeamComposition(requirement.statement);
   if (composition.length < 2) return null;
   const plan = planStaffing(composition, team);
   const gaps = plan.filter((item) => item.shortfall > 0);
+  const manager = plan.map((item) => projectManagerGap(item.role, item.minimumYears, team)).find(Boolean);
+  const summary = gaps.length
+    ? `Composition incomplète: ${gaps.map((item) => `${item.shortfall} ${item.role} (${item.minimumYears} ans) manquant(s)`).join("; ")}.`
+    : `Les ${plan.reduce((total, item) => total + item.count, 0)} profils exigés sont couverts par des CV distincts.`;
   return match(
     requirement.id,
     gaps.length ? "not_satisfied" : "satisfied",
     plan.flatMap((item) => item.assigned.map((member) => source("team_member", member))),
-    gaps.length
-      ? `Composition incomplète: ${gaps.map((item) => `${item.shortfall} ${item.role} (${item.minimumYears} ans) manquant(s)`).join("; ")}.`
-      : `Les ${plan.reduce((total, item) => total + item.count, 0)} profils exigés sont couverts par des CV distincts.`,
+    manager ? `${manager.reason} ${summary}` : summary,
     0.97,
-    { staffingPlan: plan.map(({ assigned, ...item }) => ({ ...item, assignedIds: assigned.map((member) => member.id) })) },
+    {
+      staffingPlan: plan.map(({ assigned, ...item }) => ({ ...item, assignedIds: assigned.map((member) => member.id) })),
+      ...(manager ? { projectManagerGap: manager } : {}),
+    },
   );
 }
 
@@ -421,15 +461,21 @@ function evaluateTeam(requirement, team) {
     const memberRole = normalize(member.role);
     return tokens.every((token) => memberRole.includes(token)) && member.yearsExperience >= years;
   });
+  const manager = eligible.length ? null : projectManagerGap(requestedRole, years, team);
   return match(
     requirement.id,
     eligible.length ? "satisfied" : "not_satisfied",
     eligible.map((item) => source("team_member", item)),
     eligible.length
       ? `${eligible.length} profil(s) ${requestedRole} possèdent au moins ${years} années d'expérience.`
-      : `Aucun profil ${requestedRole} ne prouve au moins ${years} années d'expérience.`,
+      : manager?.reason ?? `Aucun profil ${requestedRole} ne prouve au moins ${years} années d'expérience.`,
     0.96,
-    { eligibleCount: eligible.length, role: requestedRole, minimumYearsExperience: years },
+    {
+      eligibleCount: eligible.length,
+      role: requestedRole,
+      minimumYearsExperience: years,
+      ...(manager ? { projectManagerGap: manager } : {}),
+    },
   );
 }
 

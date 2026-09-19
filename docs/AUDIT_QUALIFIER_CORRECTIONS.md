@@ -39,6 +39,8 @@ After the first correction, all ten tenders were `no_go`, while the organizer RE
 
 Real re-qualification of the ten tenders: 6 Go (003, 004, 005, 006, 007, 009) and 4 No-Go (001 references, 002 ISO 22301, 008 and 010 ISO 45001).
 
+**Update after the organizers' answers (19 September):** a project manager below the CPS minimum experience is a strict threshold, so a blocker; other profiles stay a staffing risk; expired attestations stay vigilance points, now written with their dates. AO-2026-007 (13 years required, best CV 12) becomes No-Go: 5 Go / 5 No-Go.
+
 ## Legal reference used
 
 The declaration handling was checked against Morocco's official public-procurement forms in [Bulletin officiel no. 7222](https://www.sgg.gov.ma/BO/FR/2873/2023/BO_7222_fr.pdf), which present the declaration on honour as a bidder-completed, dated, and signed submission document.

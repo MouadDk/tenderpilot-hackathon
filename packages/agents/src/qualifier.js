@@ -10,6 +10,7 @@ import { searchCompanyKnowledge } from "./company-rag.js";
 import { createEmbeddingClient, createQualifierModelClient } from "./model-clients.js";
 import {
   classifyRequirementNature,
+  requirementNatureFor,
   evaluateDeterministicRequirement,
   findSubmissionDate,
   isParticipationCondition,
@@ -54,12 +55,17 @@ export function buildQualification(tenderId, matches, requirements, submissionDa
   // depends on the severity the Extractor chose for that run.
   const severityOf = (item) => {
     const requirement = byId.get(item.requirementId);
+    if (item.matchedValue?.projectManagerGap) return "eliminatory";
     return isParticipationCondition(requirement) ? "eliminatory" : requirement?.severity;
   };
   const isEliminatoryEligibility = (item) =>
     item.requirementNature === "eligibility" && severityOf(item) === "eliminatory";
-  const blockers = matches
-    .filter((item) => isEliminatoryEligibility(item) && item.status === "not_satisfied")
+  // The same project-manager gap is often stated twice (dedicated clause and team
+  // composition): it is one blocker, reported once.
+  const blockerMatches = matches.filter((item) => isEliminatoryEligibility(item) && item.status === "not_satisfied");
+  const firstManagerGap = blockerMatches.find((item) => item.matchedValue?.projectManagerGap);
+  const blockers = blockerMatches
+    .filter((item) => !item.matchedValue?.projectManagerGap || item === firstManagerGap)
     .map((item) => item.requirementId);
   const uncertainEligibility = matches.filter((item) =>
     isEliminatoryEligibility(item) && ["unknown", "needs_review"].includes(item.status),
@@ -158,8 +164,8 @@ export async function qualifyTender({
   const submissionDate = findSubmissionDate(requirements);
   // Requirements are independent: the model calls run in parallel, the order is kept.
   const evaluated = await mapWithConcurrency(requirements, concurrency, async (requirement) => {
-    const requirementNature = classifyRequirementNature(requirement);
     const deterministic = evaluateDeterministicRequirement(requirement, company, { submissionDate });
+    const requirementNature = requirementNatureFor(requirement, deterministic);
     if (deterministic) {
       const hasSubmissionActions = Array.isArray(deterministic.matchedValue?.submissionActions)
         && deterministic.matchedValue.submissionActions.length > 0;

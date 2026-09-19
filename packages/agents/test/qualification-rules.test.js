@@ -6,6 +6,7 @@ import {
   classifyRequirementNature,
   evaluateDeterministicRequirement,
   findSubmissionDate,
+  requirementNatureFor,
 } from "../src/index.js";
 
 const tenderId = randomUUID();
@@ -135,22 +136,67 @@ test("a participation condition stays eliminatory when the Extractor marked it m
   assert.equal(qualification.decision, "no_go");
 });
 
-test("project manager experience is a scored staffing risk, not an eligibility blocker", () => {
+function qualifyOne(req, companyData) {
+  const evidence = evaluateDeterministicRequirement(req, companyData, { submissionDate: "2026-03-12" });
+  const qualification = buildQualification(tenderId, [{
+    ...evidence, id: randomUUID(), requirementNature: requirementNatureFor(req, evidence), actionRequired: true,
+  }], [req], "2026-03-12");
+  return { evidence, qualification };
+}
+
+const managerTeam = (years) => ({ ...company, team: [{ id: "CV-01", initials: "C.Y.", role: "Chef de projet", yearsExperience: years }] });
+
+test("a project manager below the CPS minimum is a blocker: No-Go (12 years for 13 required)", () => {
   const req = requirement({
     statement: "Affecter un chef de projet justifiant d'au moins 13 années d'expérience en conduite de projets comparables.",
     category: "team",
+    severity: "mandatory",
+  });
+  const { evidence, qualification } = qualifyOne(req, managerTeam(12));
+  assert.equal(evidence.status, "not_satisfied");
+  assert.ok(evidence.reason.includes("exige au moins 13 ans"));
+  assert.ok(evidence.reason.includes("(C.Y.) en a 12. Écart de 1 an :"));
+  assert.match(evidence.reason, /autre profil/);
+  assert.equal(qualification.decision, "no_go");
+  assert.deepEqual(qualification.blockerRequirementIds, [req.id]);
+});
+
+test("a project manager gap inside a team composition is also a blocker", () => {
+  const req = requirement({
+    statement: "Le titulaire doit mobiliser une équipe composée au minimum de : 1 chef de projet (13 ans d'expérience), 1 architecte technique (6 ans).",
+    category: "team",
+    severity: "mandatory",
+  });
+  const { qualification } = qualifyOne(req, managerTeam(12));
+  assert.equal(qualification.decision, "no_go");
+});
+
+test("a project manager meeting the minimum is not a blocker", () => {
+  const req = requirement({
+    statement: "Affecter un chef de projet justifiant d'au moins 12 années d'expérience en conduite de projets comparables.",
+    category: "team",
     severity: "eliminatory",
   });
-  const staffedCompany = { ...company, team: [{ id: "CV-01", role: "Chef de projet", yearsExperience: 12 }] };
-  const evidence = evaluateDeterministicRequirement(req, staffedCompany, { submissionDate: "2026-03-12" });
-  assert.equal(evidence.status, "not_satisfied");
-  const requirementNature = classifyRequirementNature(req);
-  assert.equal(requirementNature, "scored_technical");
-  const qualification = buildQualification(tenderId, [{
-    ...evidence, id: randomUUID(), requirementNature, actionRequired: true,
-  }], [req], "2026-03-12");
+  const { evidence, qualification } = qualifyOne(req, managerTeam(12));
+  assert.equal(evidence.status, "satisfied");
   assert.equal(qualification.decision, "go");
-  assert.equal(qualification.actionItems.length, 1);
+});
+
+test("a short architect profile stays a staffing risk, not a blocker", () => {
+  const req = requirement({
+    statement: "Le titulaire doit mobiliser une équipe composée au minimum de : 1 chef de projet (10 ans d'expérience), 1 architecte technique (9 ans).",
+    category: "team",
+    severity: "mandatory",
+  });
+  const { evidence, qualification } = qualifyOne(req, {
+    ...company,
+    team: [
+      { id: "CV-01", initials: "C.Y.", role: "Chef de projet", yearsExperience: 12 },
+      { id: "CV-02", initials: "E.Q.", role: "Architecte technique", yearsExperience: 8 },
+    ],
+  });
+  assert.equal(evidence.status, "not_satisfied");
+  assert.equal(qualification.decision, "go");
 });
 
 test("the technical score threshold is reported as a risk with its parsed values", () => {
@@ -271,4 +317,25 @@ test("mandatory contract actions do not make an eligible opportunity impossible 
   assert.equal(qualification.score, 100);
   assert.ok(qualification.readinessScore < 100);
   assert.equal(qualification.actionItems.length, 1);
+});
+
+test("a project-manager gap stated twice is reported as one blocker", () => {
+  const clause = requirement({
+    statement: "Affecter un chef de projet justifiant d'au moins 13 années d'expérience en conduite de projets comparables.",
+    category: "team",
+    severity: "mandatory",
+  });
+  const composition = requirement({
+    statement: "Le titulaire doit mobiliser une équipe composée au minimum de : 1 chef de projet (13 ans d'expérience), 1 architecte technique (6 ans).",
+    category: "team",
+    severity: "mandatory",
+  });
+  const team = managerTeam(12);
+  const matches = [clause, composition].map((req) => {
+    const evidence = evaluateDeterministicRequirement(req, team, { submissionDate: "2026-03-12" });
+    return { ...evidence, id: randomUUID(), requirementNature: requirementNatureFor(req, evidence), actionRequired: true };
+  });
+  const qualification = buildQualification(tenderId, matches, [clause, composition], "2026-03-12");
+  assert.equal(qualification.decision, "no_go");
+  assert.deepEqual(qualification.blockerRequirementIds, [clause.id]);
 });
