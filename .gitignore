@@ -30,3 +30,9 @@ Thumbs.db
 # Organiser-provided challenge material and datasets
 /data/organizer/
 
+
+# Local assistant session files
+.claude/
+
+# Past proposals uploaded from the company profile page
+/data/company/
