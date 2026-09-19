@@ -7,7 +7,11 @@ x-app: &app
     context: .
     target: app
   image: tenderpilot-app
-  env_file: .env
+  # Optional so that `docker compose up` starts on a fresh clone; without the AI keys the
+  # app still runs and says which variable of .env is empty.
+  env_file:
+    - path: .env
+      required: false
   environment:
     DATABASE_URL: postgresql://${POSTGRES_USER:-tenderpilot}:${POSTGRES_PASSWORD:-change-me-locally}@postgres:5432/${POSTGRES_DB:-tenderpilot}
     REDIS_URL: redis://redis:6379

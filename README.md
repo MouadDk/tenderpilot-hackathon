@@ -106,7 +106,7 @@ Prerequisites: Git, Docker Desktop with Docker Compose, and the Numeos and Azure
 
    On PowerShell: `Copy-Item .env.example .env`. Never commit `.env`: an exposed API key is eliminatory in the challenge.
 
-2. Copy the organizer dataset (not stored in Git) into `data/organizer/dataset/` so that `data/organizer/dataset/profil-entreprise.json` exists.
+2. Nothing to copy: the fictional company data from the organizer dataset (profile, references, CVs, attestations, past proposals) is versioned in `data/organizer/dataset/` and imported by the `setup` service. Without `.env`, everything still starts and the app names the missing variable.
 
 3. Start everything:
 
@@ -190,7 +190,7 @@ Build traceability first. A simple interface with trustworthy evidence is more v
 
 ## Data
 
-The hackathon dataset and cahier des charges are intentionally excluded from Git because redistribution rights are not stated. Keep the supplied files under `data/organizer/`; the application should import them through a seed command or through the UI. Do not hard-code the expected decisions for the ten sample tenders—the jury will test unseen documents.
+Only the fictional company part of the organizer dataset is versioned (the dataset README states « Aucune donnée réelle »): `profil-entreprise.json`, `references.csv`, `equipe.csv`, `attestations/` and `offres-passees/`. The ten tenders, the cahier des charges and any `_jury/` folder are not in Git; upload tenders through the UI. Do not hard-code the expected decisions for the ten sample tenders—the jury will test unseen documents.
 
 ## Current status
 

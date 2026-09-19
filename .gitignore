@@ -27,8 +27,17 @@ generated/
 .DS_Store
 Thumbs.db
 
-# Organiser-provided challenge material and datasets
-/data/organizer/
+# Organiser-provided challenge material and datasets. Only the fictional company data is
+# versioned (the dataset README: « Aucune donnée réelle »), so that `docker compose up`
+# imports the company profile on a fresh clone. Tenders, the cahier and _jury/ stay out.
+/data/organizer/*
+!/data/organizer/dataset/
+/data/organizer/dataset/*
+!/data/organizer/dataset/profil-entreprise.json
+!/data/organizer/dataset/references.csv
+!/data/organizer/dataset/equipe.csv
+!/data/organizer/dataset/attestations/
+!/data/organizer/dataset/offres-passees/
 
 
 # Local assistant session files
