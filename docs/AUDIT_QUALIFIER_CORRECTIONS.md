@@ -39,7 +39,7 @@ After the first correction, all ten tenders were `no_go`, while the organizer RE
 
 Real re-qualification of the ten tenders: 6 Go (003, 004, 005, 006, 007, 009) and 4 No-Go (001 references, 002 ISO 22301, 008 and 010 ISO 45001).
 
-**Update after the organizers' answers (19 September):** a project manager below the CPS minimum experience is a strict threshold, so a blocker; other profiles stay a staffing risk; expired attestations stay vigilance points, now written with their dates. AO-2026-007 (13 years required, best CV 12) becomes No-Go: 5 Go / 5 No-Go.
+**Update after the organizers' answers (19 September):** a project manager below the CPS minimum experience is a strict threshold, so a blocker; other profiles stay a staffing risk; expired attestations stay vigilance points, now written with their dates. AO-2026-007 (13 years required, best CV 12) becomes No-Go. The reference rule follows their wording ("un nombre insuffisant de références dans le secteur"): references are counted by sector and recency, and a missing attestation de bonne exécution is a vigilance action, so AO-2026-001 (4 education references, 2 with an attestation) is Go. Result: 6 Go / 4 No-Go, the README split.
 
 ## Legal reference used
 

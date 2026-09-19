@@ -105,7 +105,7 @@ test("a certification declared in the company profile is held, with an attach ac
   assert.equal(evidence.matchedValue.submissionActions.length, 1);
 });
 
-test("plural completion-certificate wording excludes references without a certificate", () => {
+test("a reference without completion certificate counts in the sector, with a vigilance action", () => {
   const req = requirement({
     statement: "Justifier d'au moins 2 références de prestations similaires dans le secteur éducation, exécutées au cours des cinq dernières années et appuyées par des attestations de bonne exécution.",
     category: "reference",
@@ -119,8 +119,12 @@ test("plural completion-certificate wording excludes references without a certif
     ],
   };
   const result = evaluateDeterministicRequirement(req, withUncertified, { submissionDate: "2026-03-12" });
-  assert.equal(result.matchedValue.count, 2);
-  assert.deepEqual(result.sources.map((item) => item.id), ["REF-1", "REF-2"]);
+  assert.equal(result.status, "satisfied");
+  assert.equal(result.matchedValue.count, 3);
+  assert.deepEqual(result.sources.map((item) => item.id), ["REF-1", "REF-2", "REF-3"]);
+  assert.deepEqual(result.matchedValue.withoutCertificate, ["REF-3"]);
+  assert.equal(result.matchedValue.submissionActions.length, 1);
+  assert.ok(result.reason.includes("(REF-3), à demander aux clients"));
 });
 
 test("a participation condition stays eliminatory when the Extractor marked it mandatory", () => {
@@ -211,7 +215,7 @@ test("the technical score threshold is reported as a risk with its parsed values
   assert.equal(classifyRequirementNature(req), "scored_technical");
 });
 
-test("reference count filters sector, recency, and completion certificates", () => {
+test("too few references in the sector is a blocker", () => {
   const req = requirement({
     statement: "Justifier d'au moins 3 références dans le secteur éducation au cours des cinq dernières années avec attestations de bonne exécution.",
     category: "reference",
@@ -338,4 +342,25 @@ test("a project-manager gap stated twice is reported as one blocker", () => {
   const qualification = buildQualification(tenderId, matches, [clause, composition], "2026-03-12");
   assert.equal(qualification.decision, "no_go");
   assert.deepEqual(qualification.blockerRequirementIds, [clause.id]);
+});
+
+test("team gaps are explained as the organizers ask, as a risk", () => {
+  const req = requirement({
+    statement: "Le titulaire doit mobiliser une équipe composée au minimum de : 1 chef de projet (10 ans d'expérience), 1 architecte technique (9 ans), 5 ingénieurs de développement (4 ans).",
+    category: "team",
+    severity: "mandatory",
+  });
+  const staffed = {
+    ...company,
+    team: [
+      { id: "CV-01", initials: "C.Y.", role: "Chef de projet", yearsExperience: 12 },
+      { id: "CV-02", initials: "E.Q.", role: "Architecte technique", yearsExperience: 8 },
+      ...[1, 2, 3].map((index) => ({ id: `CV-1${index}`, role: "Ingénieur de développement", yearsExperience: 6 })),
+    ],
+  };
+  const { evidence, qualification } = qualifyOne(req, staffed);
+  assert.ok(evidence.reason.includes("architecte technique : 8 ans pour 9 exigés"));
+  assert.ok(evidence.reason.includes("ingénieurs de développement : 3 CV pour 5 demandé(s) (4 ans minimum)"));
+  assert.ok(evidence.reason.includes("pas un motif de No-Go"));
+  assert.equal(qualification.decision, "go");
 });

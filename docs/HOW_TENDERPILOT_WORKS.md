@@ -199,7 +199,7 @@ flowchart TD
 
 - **Eligibility score:** how well the participation conditions are met.
 - **Readiness score:** how much work remains before submitting (documents, signatures).
-- **On the 10 supplied tenders:** 5 Go and 5 No-Go, following the organizers' Discord answers (a project manager below the CPS minimum is a blocker; expired attestations are vigilance points). The dataset README announced 6/4 before that answer: the difference is AO-2026-007 (13 years required, best CV 12). No tender name is hard-coded.
+- **On the 10 supplied tenders:** 6 Go and 4 No-Go, exactly the split announced by the organizers, with the rules they confirmed on Discord (No-Go: AO-002 ISO 22301, AO-007 project manager 12 years for 13, AO-008 and AO-010 ISO 45001). No tender name is hard-coded.
 
 ---
 

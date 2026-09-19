@@ -161,7 +161,7 @@ test("the team composition check is deterministic in the Qualifier", () => {
   const req = requirement("La composition minimale est : 1 chef de projet (10 ans), 3 ingénieurs de développement (4 ans).", { category: "team" });
   const result = evaluateDeterministicRequirement(req, { profile: null, documents: [], references: [], team: cvs }, {});
   assert.equal(result.status, "not_satisfied");
-  assert.match(result.reason, /1 ingenieurs de developpement/);
+  assert.ok(result.reason.includes("ingénieurs de développement : 2 CV pour 3 demandé(s) (4 ans minimum)"));
 });
 
 test("a known gap must be flagged and never hidden by a blanket compliance claim", () => {

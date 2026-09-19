@@ -323,22 +323,32 @@ function evaluateReferences(requirement, references, submissionDate) {
   const windowYears = yearsFound ? (/cinq|5/.test(yearsFound[0]) ? 5 : 3) : null;
   const deadlineYear = Number((submissionDate ?? new Date().toISOString()).slice(0, 4));
   const requiresCompletionCertificate = /attestations? de bonne execution/.test(text);
+  // The blocker is the number of references in the sector (organizers' answer). A missing
+  // attestation de bonne exécution can be requested from the client: a vigilance point.
   const eligible = references.filter((reference) => {
     // The company's declared sector is authoritative; client names and titles are not.
     const referenceSector = normalize(`${reference.sector} ${(reference.keywords ?? []).join(" ")}`);
     if (sector && !referenceSector.includes(sector)) return false;
     if (windowYears && reference.startYear < deadlineYear - windowYears) return false;
-    if (requiresCompletionCertificate && !reference.hasCompletionCertificate) return false;
     return true;
   });
+  const withoutCertificate = requiresCompletionCertificate
+    ? eligible.filter((reference) => !reference.hasCompletionCertificate)
+    : [];
   const satisfied = eligible.length >= minimum;
+  const submissionActions = withoutCertificate.length
+    ? [`demander aux clients l'attestation de bonne exécution de ${withoutCertificate.map((item) => item.id).join(", ")}`]
+    : [];
+  const vigilance = withoutCertificate.length
+    ? ` Point de vigilance : ${withoutCertificate.length} référence(s) sans attestation de bonne exécution (${withoutCertificate.map((item) => item.id).join(", ")}), à demander aux clients avant le dépôt.`
+    : "";
   return match(
     requirement.id,
     satisfied ? "satisfied" : "not_satisfied",
     eligible.map((item) => source("reference_project", item)),
-    `${eligible.length} référence(s) vérifiable(s) correspondent aux filtres calculés; minimum exigé: ${minimum}${sector ? `; secteur: ${sector}` : ""}${requiresCompletionCertificate ? "; attestation de bonne exécution exigée" : ""}.`,
+    `${eligible.length} référence(s) dans le secteur${sector ? ` ${eligible[0]?.sector ?? sector}` : ""}${windowYears ? ` sur les ${windowYears} dernières années` : ""} ; minimum exigé : ${minimum}.${vigilance}`,
     0.97,
-    { count: eligible.length, minimum, sector, windowYears, requiresCompletionCertificate },
+    { count: eligible.length, minimum, sector, windowYears, requiresCompletionCertificate, withoutCertificate: withoutCertificate.map((item) => item.id), submissionActions },
   );
 }
 
@@ -390,16 +400,23 @@ export function planStaffing(composition, team) {
   const used = new Set();
   return composition.map((profile) => {
     const words = roleWords(profile.role);
-    const candidates = team
+    const sameRole = team
       .filter((member) => !used.has(member.id))
       .filter((member) => {
         const memberWords = new Set(roleWords(member.role));
-        return words.every((word) => memberWords.has(word)) && member.yearsExperience >= profile.minimumYears;
+        return words.every((word) => memberWords.has(word));
       })
-      .sort((left, right) => right.yearsExperience - left.yearsExperience)
-      .slice(0, profile.count);
+      .sort((left, right) => right.yearsExperience - left.yearsExperience);
+    const candidates = sameRole.filter((member) => member.yearsExperience >= profile.minimumYears).slice(0, profile.count);
     candidates.forEach((member) => used.add(member.id));
-    return { ...profile, assigned: candidates, shortfall: profile.count - candidates.length };
+    // The most experienced profile below the minimum, to explain the gap ("8 ans pour 9 exigés").
+    const closest = sameRole.find((member) => member.yearsExperience < profile.minimumYears);
+    return {
+      ...profile,
+      assigned: candidates,
+      shortfall: profile.count - candidates.length,
+      closestYears: closest?.yearsExperience ?? null,
+    };
   });
 }
 
@@ -424,20 +441,41 @@ function projectManagerGap(role, minimumYears, team) {
   };
 }
 
+const ACCENTED_WORDS = {
+  ingenieur: "ingénieur", ingenieurs: "ingénieurs", developpement: "développement", qualite: "qualité",
+  securite: "sécurité", metier: "métier", donnees: "données", systemes: "systèmes", reseaux: "réseaux",
+};
+
+/** Role names are parsed without accents; they are shown with them. */
+function displayRole(role) {
+  return String(role).split(" ").map((word) => ACCENTED_WORDS[word] ?? word).join(" ");
+}
+
+/** "architecte technique : 8 ans pour 9 exigés" or "ingénieurs de développement : 3 CV pour 5 demandés (4 ans minimum)". */
+export function describeStaffingGap(item) {
+  const role = displayRole(item.role);
+  if (item.count === 1 && item.closestYears !== null) {
+    return `${role} : ${item.closestYears} ans pour ${item.minimumYears} exigés`;
+  }
+  return `${role} : ${item.assigned.length} CV pour ${item.count} demandé(s) (${item.minimumYears} ans minimum)`;
+}
+
 function evaluateTeamComposition(requirement, team) {
   const composition = parseTeamComposition(requirement.statement);
   if (composition.length < 2) return null;
   const plan = planStaffing(composition, team);
   const gaps = plan.filter((item) => item.shortfall > 0);
   const manager = plan.map((item) => projectManagerGap(item.role, item.minimumYears, team)).find(Boolean);
-  const summary = gaps.length
-    ? `Composition incomplète: ${gaps.map((item) => `${item.shortfall} ${item.role} (${item.minimumYears} ans) manquant(s)`).join("; ")}.`
-    : `Les ${plan.reduce((total, item) => total + item.count, 0)} profils exigés sont couverts par des CV distincts.`;
+  // The project-manager gap is a blocker, stated on its own: the risk list holds the other roles.
+  const riskGaps = gaps.filter((item) => !(manager && normalize(item.role).includes("chef de projet")));
+  const summary = riskGaps.length
+    ? `Écarts d'équipe (risque sur la note technique, pas un motif de No-Go à lui seul) : ${riskGaps.map(describeStaffingGap).join(" ; ")}.`
+    : gaps.length ? "" : `Les ${plan.reduce((total, item) => total + item.count, 0)} profils exigés sont couverts par des CV distincts.`;
   return match(
     requirement.id,
     gaps.length ? "not_satisfied" : "satisfied",
     plan.flatMap((item) => item.assigned.map((member) => source("team_member", member))),
-    manager ? `${manager.reason} ${summary}` : summary,
+    [manager?.reason, summary].filter(Boolean).join(" "),
     0.97,
     {
       staffingPlan: plan.map(({ assigned, ...item }) => ({ ...item, assignedIds: assigned.map((member) => member.id) })),
