@@ -47,6 +47,23 @@ function commitmentReason(item, requirementText) {
   return null;
 }
 
+const EXPERIENCE_CLAIM = /(expérience|conduite|projets comparables|justifi|preuve)/i;
+
+function roleStem(role) {
+  return String(role).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().split(" ")[0].replace(/s$/, "");
+}
+
+/**
+ * A "missing experience" item about a role the computed staffing plan fully covers
+ * contradicts the Qualifier's check (CV years ≥ the CPS minimum).
+ */
+function coveredRoleClaim(item, staffingPlan) {
+  if (!staffingPlan?.length || !EXPERIENCE_CLAIM.test(item)) return false;
+  const text = item.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+  const role = staffingPlan.find((profile) => text.includes(roleStem(profile.role)));
+  return Boolean(role && role.missing === 0);
+}
+
 function numberSet(texts) {
   return new Set(texts.flatMap((text) => factualNumbers(text)));
 }
@@ -89,6 +106,8 @@ export function validateSectionDraft(draft, { evidence, requirements, tenderCont
     const reason = commitmentReason(item, requirementText);
     if (reason) {
       violations.push(`« ${item} » ${reason} : c'est un engagement à formuler (« Nous nous engageons à… »), pas un élément à compléter. Retire-le de missingItems et du texte.`);
+    } else if (coveredRoleClaim(item, staffingPlan)) {
+      violations.push(`« ${item} » : ce profil est couvert par le plan d'affectation calculé (CV conformes à l'expérience minimale exigée). Présente le profil affecté avec ses années d'expérience au lieu de le signaler comme manquant.`);
     } else if (sectionKey && !SECTIONS_WITH_REFERENCES.has(sectionKey) && REFERENCE_CLAIM.test(item)) {
       violations.push(`« ${item} » : les références de l'entreprise sont présentées et contrôlées dans la section « Références similaires », pas ici. Retire-le de missingItems et du texte.`);
     }

@@ -244,3 +244,16 @@ test("deliverables phrased as 'remis' or 'livrables', and reference claims outsi
   assert.equal(refused("liste des moyens matériels et logiciels affectés au marché", "means"), false);
   assert.equal(refused("CV d'un chef de projet justifiant de 13 ans, ou une référence comparable", "team"), false);
 });
+
+test("an experience gap on a role the staffing plan covers is refused, a real shortfall is kept", () => {
+  const staffingPlan = [
+    { role: "chef de projet", required: 1, minimumYears: 10, assigned: [{ id: "CV-01", initials: "C.Y.", yearsExperience: 12 }], missing: 0 },
+    { role: "ingenieurs de developpement", required: 3, minimumYears: 4, assigned: [], missing: 1 },
+  ];
+  const violationsFor = (item) => validateSectionDraft(
+    draft([{ text: `[À COMPLÉTER : ${item}]`, sourceIds: [] }], { missingItems: [item] }),
+    { evidence, requirements: [], staffingPlan, sectionKey: "team" },
+  );
+  assert.ok(violationsFor("preuve de conduite de projets comparables par le chef de projet").some((item) => /couvert par le plan d'affectation/.test(item)));
+  assert.ok(!violationsFor("1 ingénieur de développement supplémentaire avec 4 ans d'expérience").some((item) => /couvert par le plan d'affectation/.test(item)));
+});
