@@ -4,6 +4,8 @@
 
 Hackathon Numeos Technology × ESISA 2026 — Sujet 01.
 
+🎬 **Vidéo de démonstration (2 min)** : https://drive.google.com/file/d/1jaVUlnk8bsDwlv-PravbsGCcSOG0Q4MB/view?usp=drive_link
+
 ---
 
 ## Le problème
